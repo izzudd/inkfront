@@ -1,0 +1,50 @@
+[package]
+name = "inkfront"
+version = "1.0.0"
+edition = "2021"
+description = "INKFRONT: Endless Doodle War — an endless Cartoon-Wars-style lane defense game"
+license = "MIT"
+publish = false
+
+[lib]
+name = "inkfront"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "inkfront"
+path = "src/main.rs"
+
+[features]
+default = []
+audio = ["macroquad/audio"]
+
+[dependencies]
+macroquad = { version = "0.4.14", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rand = { version = "0.8", default-features = false, features = ["small_rng"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk-context = "0.1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+[package.metadata.android]
+package = "id.izzudd.inkfront"
+apk_name = "inkfront"
+build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
+min_sdk_version = 24
+target_sdk_version = 34
+version_code = 1
+version_name = "1.0.0"
+resources = "android/res"
+icon = "@mipmap/ic_launcher"
+
+[[package.metadata.android.manifest.application.activity]]
+name = "id.izzudd.inkfront.MainActivity"

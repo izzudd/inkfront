@@ -1,0 +1,65 @@
+# INKFRONT — Task Board
+
+Legend: `[ ]` todo · `[~]` in progress · `[x]` done & verified
+
+## P0 — Toolchain
+- [x] Install Zig 0.17.1 under ~/.local/opt for native linking (cargo test / desktop build)
+- [x] Install rustup + stable + android targets (aarch64, armv7, x86_64)
+- [x] Install JDK 17, Android cmdline-tools, NDK 27.2, build-tools 34.0.0, platform 34
+- [x] Install cargo-apk (superseded: replaced by a hand-rolled APK pipeline)
+- [x] Prove `cargo test` links on native via zig wrapper
+- [x] Prove APK packaging end-to-end (bootstrap APK → final game APK)
+
+## P1 — Data & Simulation (pure Rust, no macroquad)
+- [x] Cargo.toml (package metadata, features, cdylib+rlib), lib/bin split
+- [x] `data/units.rs` — 8 units, tiers, stat math, level/ascend costs, gold value
+- [x] `data/upgrades.rs` — 8 meta lines, costs, effects, bow breakpoints, mana statue table
+- [x] `data/stages.rs` — scaling formulas, tempo cycle, roster schedule, rewards, frenzy
+- [x] `data/profile.rs` — Profile, serde defaults, battle-result application, loadout rules
+- [x] `sim/types.rs` — Team, Outcome, SimEvent, layout constants
+- [x] `sim/mod.rs` — Battle state, fixed step, public player API
+- [x] `sim/spawn.rs` — mana regen, statue, cooldowns, spawn caps, loadout check
+- [x] `sim/combat.rs` — targeting, melee, splash, deaths, gold, tower damage, frenzy
+- [x] `sim/projectile.rs` — homing + arcing shells, splash
+- [x] `sim/bow.rs` — auto-aim ballistic solve, manual angle, arrows, pierce/blast breakpoints
+- [x] `sim/ai.rs` — tempo-weighted enemy spending
+- [x] `tests/rules.rs` — 11 tests: mana, cooldown, cap, victory, bow, statue, determinism
+- [x] `tests/progression.rs` — 9 tests: cost tables, gem budget, unlocks, loadout
+
+## P2 — Balance
+- [x] `sim/bot.rs` — ReferenceBot (battle policy + value-per-gold upgrade policy + unit probe)
+- [x] `examples/balance_report.rs` + `examples/sweep.rs` — campaign table, sweep, efficiency table
+- [x] Tune to the bands (see spec.md §13 for the shipped numbers)
+- [x] `tests/balance.rs` — 3 harness assertions
+
+## P3 — Rendering & App
+- [x] `render/theme.rs`, `render/sketch.rs`, `render/icons.rs` (paper, ink primitives, 8×3 doodle unit art)
+- [x] `render/battlefield.rs` (castles, units, arrows, shells, bow, particles, floats, shake)
+- [x] `render/hud.rs` (HP bars, mana bar, cards, bow panel, statue, speed/pause, pause & result overlays)
+- [x] `render/screens.rs` (title, stage select + loadout, how-to-play)
+- [x] `render/shop.rs` (Units tab, Fortress tab)
+- [x] `app/mod.rs` (screen machine, actions, autosave), `app/ui.rs`, `app/battle.rs`
+- [x] `storage.rs` (desktop path + Android JNI filesDir bridge, atomic save, corrupt-file recovery)
+- [x] `android_entry.rs` + `android/java/.../InkBridge.java`
+- [ ] optional: procedural sound effects under feature `audio` (not shipped; game is silent)
+
+## P4 — Playtest (desktop, Xvfb)
+- [x] Screenshot every screen (`scripts/shoot.sh`): title, stage select, shop ×2, help, battle, pause,
+      victory, defeat — reviewed for overlap/clipping
+- [x] Fix issues found: camera y-flip, clipped loadout chips, pips over blurb, orphan glyphs,
+      result reward centering, roster/preview spacing, auto-aim label
+- [x] Full `cargo test` suite green (44 tests)
+- [ ] manual multi-stage mouse playthrough on desktop (untested: only scripted auto-play was run)
+
+## P5 — Android
+- [x] `scripts/build_apk.sh`: Rust cdylibs (arm64-v8a + armeabi-v7a) + miniquad Java glue + aapt2 +
+      zipalign + apksigner, 16 KB page-aligned
+- [x] `apksigner verify`, `aapt2 dump badging`, manifest checks (exported activity, sensorLandscape,
+      configChanges), native libs & JNI symbols present (`quad_main`, `JNI_OnLoad`, Java_quad_*,
+      `Java_id_izzudd_inkfront_InkBridge_nativeSetFilesDir`)
+- [x] `dist/inkfront-1.0.0.apk` (1.9 MB) built
+- [ ] install & smoke-test on a real Android device (no device/emulator available on this host)
+
+## P6 — Handoff
+- [x] README (what it is, controls, build, balance snapshot, screenshots in `shots/`)
+- [ ] git init + commit

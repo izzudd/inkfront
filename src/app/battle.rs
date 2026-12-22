@@ -1,0 +1,401 @@
+//! Battle session: drives the pure sim at 60 Hz, turns sim events into visual
+//! effects, and settles the result into the player profile exactly once.
+
+use crate::data::profile::{AppliedRewards, BattleReport, Profile};
+use crate::data::units::UnitId;
+use crate::sim::{Battle, BattleConfig, BattleStats, Outcome, SimEvent, Team, MAX_STEP};
+
+use super::ui::Ui;
+
+#[derive(Clone, Debug)]
+pub struct Particle {
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub life: f32,
+    pub max_life: f32,
+    pub size: f32,
+    pub color: [f32; 3],
+    pub gravity: f32,
+    /// 0 = ink dot, 1 = spark line, 2 = ring
+    pub kind: u8,
+}
+
+#[derive(Clone, Debug)]
+pub struct FloatText {
+    pub x: f32,
+    pub y: f32,
+    pub vy: f32,
+    pub life: f32,
+    pub max_life: f32,
+    pub text: String,
+    pub color: [f32; 3],
+    pub size: f32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct BattleFx {
+    pub particles: Vec<Particle>,
+    pub floats: Vec<FloatText>,
+    pub shake: f32,
+    pub flash: f32,
+    pub flash_color: [f32; 3],
+    /// Seconds since the frenzy banner started showing; negative = not showing.
+    pub frenzy_banner: f32,
+    pub banner: Option<(String, f32)>,
+}
+
+impl BattleFx {
+    pub fn update(&mut self, dt: f32) {
+        for p in self.particles.iter_mut() {
+            p.life -= dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vy += p.gravity * dt;
+            p.vx *= 1.0 - 1.6 * dt;
+        }
+        self.particles.retain(|p| p.life > 0.0);
+        for f in self.floats.iter_mut() {
+            f.life -= dt;
+            f.y += f.vy * dt;
+            f.vy *= 1.0 - 1.2 * dt;
+        }
+        self.floats.retain(|f| f.life > 0.0);
+        self.shake = (self.shake - dt * 26.0).max(0.0);
+        self.flash = (self.flash - dt * 3.0).max(0.0);
+        if self.frenzy_banner > -100.0 {
+            self.frenzy_banner -= dt;
+        }
+        if let Some((_, t)) = self.banner.as_mut() {
+            *t -= dt;
+        }
+        if self.banner.as_ref().map_or(false, |(_, t)| *t <= 0.0) {
+            self.banner = None;
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct BattleResultView {
+    pub won: bool,
+    pub stage: u32,
+    pub gold: u32,
+    pub gems: u32,
+    pub kills: u32,
+    pub seconds: f32,
+    pub first_clear: bool,
+    pub rewards: AppliedRewards,
+    pub stats: BattleStats,
+    pub next_stage: u32,
+}
+
+pub struct BattleSession {
+    pub battle: Battle,
+    pub stage: u32,
+    pub speed_x2: bool,
+    pub paused: bool,
+    pub fx: BattleFx,
+    pub result: Option<BattleResultView>,
+    pub dragging_slider: bool,
+    /// Time since the battle outcome was decided (before the result overlay).
+    pub end_t: f32,
+    pub settled: bool,
+    pub show_pause_menu: bool,
+    pub retreat_requested: bool,
+}
+
+pub fn lane_y(lane: u8) -> f32 {
+    let spread = crate::sim::LANE_SPREAD;
+    crate::sim::GROUND_Y - 26.0 + lane as f32 * spread
+}
+
+pub fn lane_screen_y(lane: u8) -> f32 {
+    lane_y(lane)
+}
+
+impl BattleSession {
+    pub fn new(profile: &Profile, stage: u32) -> BattleSession {
+        let cfg = BattleConfig::from_profile(profile, stage);
+        let speed_x2 = profile.settings.speed_x2;
+        BattleSession {
+            battle: Battle::new(cfg),
+            stage,
+            speed_x2,
+            paused: false,
+            fx: BattleFx { frenzy_banner: -100.0, ..Default::default() },
+            result: None,
+            dragging_slider: false,
+            end_t: 0.0,
+            settled: false,
+            show_pause_menu: false,
+            retreat_requested: false,
+        }
+    }
+
+    pub fn update(&mut self, dt: f32, profile: &mut Profile) {
+        self.fx.update(dt);
+        if self.paused || self.show_pause_menu || self.result.is_some() {
+            return;
+        }
+        if self.battle.outcome().is_none() {
+            let mult = if self.speed_x2 { 2.0 } else { 1.0 };
+            let mut remaining = (dt * mult).clamp(0.0, 0.2);
+            while remaining > 0.0 {
+                let step = remaining.min(MAX_STEP);
+                self.battle.step(step);
+                remaining -= step;
+            }
+        } else {
+            // Let the final arrows/particles play out briefly, then show the result.
+            self.end_t += dt;
+            self.battle.step(MAX_STEP);
+        }
+        self.consume_events();
+        if let Some(outcome) = self.battle.outcome() {
+            if !self.settled && self.end_t > 1.15 {
+                self.settle(outcome, profile);
+            }
+        }
+        if self.retreat_requested && !self.settled {
+            self.settle(Outcome::Defeat, profile);
+        }
+    }
+
+    fn settle(&mut self, outcome: Outcome, profile: &mut Profile) {
+        self.settled = true;
+        let won = outcome == Outcome::Victory;
+        let report = BattleReport {
+            stage: self.stage,
+            won,
+            gold: self.battle.gold_earned(),
+            kills: self.battle.kills(),
+            seconds: self.battle.time,
+        };
+        let before_first = !profile.stage_cleared(self.stage);
+        let rewards = profile.apply_report(&report);
+        self.result = Some(BattleResultView {
+            won,
+            stage: self.stage,
+            gold: if won { report.gold } else { report.gold / 2 },
+            gems: rewards.gems,
+            kills: report.kills,
+            seconds: report.seconds,
+            first_clear: before_first && won,
+            rewards,
+            stats: self.battle.stats,
+            next_stage: profile.frontier_stage(),
+        });
+    }
+
+    fn consume_events(&mut self) {
+        let events = self.battle.take_events();
+        for e in events {
+            match e {
+                SimEvent::Spawned { team, kind, id } => {
+                    let _ = id;
+                    let col = ink_color(team, kind);
+                    let x = self
+                        .battle
+                        .units
+                        .iter()
+                        .find(|u| u.kind == kind && u.team == team)
+                        .map(|u| u.x)
+                        .unwrap_or(if team == Team::Player { 180.0 } else { 1100.0 });
+                    self.spawn_puff(x, 30.0, col, 4);
+                }
+                SimEvent::Hit { x, lane, amount, heavy } => {
+                    let y = lane_y(lane) - 26.0;
+                    for _ in 0..(if heavy { 5 } else { 2 }) {
+                        self.fx.particles.push(Particle {
+                            x: x + rand_range(-8.0, 8.0),
+                            y: y + rand_range(-14.0, 14.0),
+                            vx: rand_range(-60.0, 60.0),
+                            vy: rand_range(-90.0, -20.0),
+                            life: 0.35,
+                            max_life: 0.35,
+                            size: if heavy { 4.5 } else { 2.6 },
+                            color: [0.08, 0.08, 0.1],
+                            gravity: 220.0,
+                            kind: 0,
+                        });
+                    }
+                    if heavy {
+                        self.fx.floats.push(FloatText {
+                            x,
+                            y: y - 30.0,
+                            vy: -46.0,
+                            life: 0.7,
+                            max_life: 0.7,
+                            text: format!("-{}", amount.round() as u32),
+                            color: [0.12, 0.1, 0.1],
+                            size: 20.0,
+                        });
+                    }
+                }
+                SimEvent::Died { team, kind, x, lane, gold, .. } => {
+                    let y = lane_y(lane) - 24.0;
+                    let col = if team == Team::Enemy { crate::render::theme::crayon(kind) } else { [0.1, 0.1, 0.12] };
+                    for _ in 0..7 {
+                        self.fx.particles.push(Particle {
+                            x: x + rand_range(-10.0, 10.0),
+                            y: y + rand_range(-18.0, 10.0),
+                            vx: rand_range(-120.0, 120.0),
+                            vy: rand_range(-180.0, -30.0),
+                            life: 0.55,
+                            max_life: 0.55,
+                            size: rand_range(2.5, 5.5),
+                            color: col,
+                            gravity: 380.0,
+                            kind: 0,
+                        });
+                    }
+                    if gold > 0 {
+                        self.fx.floats.push(FloatText {
+                            x,
+                            y: y - 40.0,
+                            vy: -42.0,
+                            life: 0.85,
+                            max_life: 0.85,
+                            text: format!("+{}", gold),
+                            color: [0.78, 0.55, 0.05],
+                            size: 21.0,
+                        });
+                    }
+                }
+                SimEvent::TowerHit { team, amount, heavy } => {
+                    self.fx.shake = (self.fx.shake + if heavy { 7.0 } else { 2.2 }).min(16.0);
+                    let x = if team == Team::Player { 96.0 } else { 1184.0 };
+                    for _ in 0..(if heavy { 6 } else { 3 }) {
+                        self.fx.particles.push(Particle {
+                            x: x + rand_range(-30.0, 30.0),
+                            y: crate::sim::GROUND_Y - rand_range(40.0, 200.0),
+                            vx: rand_range(-70.0, 70.0),
+                            vy: rand_range(-130.0, -20.0),
+                            life: 0.5,
+                            max_life: 0.5,
+                            size: rand_range(2.5, 6.0),
+                            color: if team == Team::Player { [0.35, 0.1, 0.1] } else { [0.15, 0.15, 0.2] },
+                            gravity: 420.0,
+                            kind: 0,
+                        });
+                    }
+                    if heavy {
+                        self.fx.floats.push(FloatText {
+                            x,
+                            y: crate::sim::GROUND_Y - 250.0,
+                            vy: -36.0,
+                            life: 0.7,
+                            max_life: 0.7,
+                            text: format!("-{}", amount.round() as u32),
+                            color: [0.6, 0.12, 0.1],
+                            size: 24.0,
+                        });
+                    }
+                }
+                SimEvent::ArrowFired { .. } => {}
+                SimEvent::ArrowHit { x, h } => {
+                    for _ in 0..3 {
+                        self.fx.particles.push(Particle {
+                            x,
+                            y: crate::sim::GROUND_Y - h,
+                            vx: rand_range(-80.0, 40.0),
+                            vy: rand_range(-70.0, 10.0),
+                            life: 0.28,
+                            max_life: 0.28,
+                            size: rand_range(1.8, 3.4),
+                            color: [0.1, 0.1, 0.12],
+                            gravity: 300.0,
+                            kind: 0,
+                        });
+                    }
+                }
+                SimEvent::ShellImpact { x, splash, .. } => {
+                    let y = crate::sim::GROUND_Y - 6.0;
+                    self.fx.shake = (self.fx.shake + 4.0).min(16.0);
+                    self.fx.particles.push(Particle {
+                        x,
+                        y,
+                        vx: 0.0,
+                        vy: 0.0,
+                        life: 0.28,
+                        max_life: 0.28,
+                        size: splash.max(30.0),
+                        color: [0.85, 0.55, 0.15],
+                        gravity: 0.0,
+                        kind: 2,
+                    });
+                    for _ in 0..8 {
+                        self.fx.particles.push(Particle {
+                            x: x + rand_range(-12.0, 12.0),
+                            y,
+                            vx: rand_range(-150.0, 150.0),
+                            vy: rand_range(-220.0, -40.0),
+                            life: 0.45,
+                            max_life: 0.45,
+                            size: rand_range(2.5, 5.0),
+                            color: [0.9, 0.6, 0.2],
+                            gravity: 480.0,
+                            kind: 0,
+                        });
+                    }
+                }
+                SimEvent::StatueUpgraded { level } => {
+                    self.fx.banner = Some((format!("MANA STATUE  LV {}", level), 1.4));
+                    self.fx.flash = 0.35;
+                    self.fx.flash_color = [0.35, 0.55, 0.85];
+                }
+                SimEvent::FrenzyStarted => {
+                    self.fx.banner = Some(("THE COLOR TRIBE IS ENRAGED!".to_string(), 2.6));
+                    self.fx.flash = 0.7;
+                    self.fx.flash_color = [0.85, 0.2, 0.2];
+                    self.fx.shake = 12.0;
+                }
+                SimEvent::Outcome(_) => {}
+            }
+        }
+    }
+
+    fn spawn_puff(&mut self, x: f32, y_off: f32, color: [f32; 3], n: usize) {
+        for _ in 0..n {
+            self.fx.particles.push(Particle {
+                x: x + rand_range(-12.0, 12.0),
+                y: crate::sim::GROUND_Y - y_off,
+                vx: rand_range(-50.0, 50.0),
+                vy: rand_range(-70.0, -10.0),
+                life: 0.3,
+                max_life: 0.3,
+                size: rand_range(2.0, 4.0),
+                color,
+                gravity: 150.0,
+                kind: 0,
+            });
+        }
+    }
+
+    /// Click/touch on the HUD: card spawns go straight to the sim.
+    pub fn try_card(&mut self, ui: &Ui, _id: UnitId) -> bool {
+        let _ = ui;
+        false
+    }
+}
+
+fn ink_color(team: Team, kind: UnitId) -> [f32; 3] {
+    match team {
+        Team::Player => [0.12, 0.12, 0.14],
+        Team::Enemy => crate::render::theme::crayon(kind),
+    }
+}
+
+/// Tiny deterministic-ish PRNG for cosmetic particle jitter (does not touch sim RNG).
+fn rand_range(a: f32, b: f32) -> f32 {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static SEED: AtomicU32 = AtomicU32::new(0x1234_5678);
+    let mut s = SEED.load(Ordering::Relaxed);
+    s ^= s << 13;
+    s ^= s >> 17;
+    s ^= s << 5;
+    SEED.store(s, Ordering::Relaxed);
+    let t = (s % 10_000) as f32 / 10_000.0;
+    a + (b - a) * t
+}

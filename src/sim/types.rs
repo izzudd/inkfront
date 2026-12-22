@@ -1,0 +1,82 @@
+//! Shared simulation vocabulary: teams, outcomes, events, layout constants.
+
+pub const VIEW_W: f32 = 1280.0;
+pub const VIEW_H: f32 = 720.0;
+
+/// Logical layout in sim space. y is "height above ground"; the renderer maps it.
+pub const GROUND_Y: f32 = 512.0; // screen y of the lane ground line
+pub const PLAYER_TOWER_X: f32 = 96.0;
+pub const ENEMY_TOWER_X: f32 = 1184.0;
+pub const TOWER_HALF_W: f32 = 44.0;
+pub const PLAYER_FRONT: f32 = PLAYER_TOWER_X + TOWER_HALF_W;
+pub const ENEMY_FRONT: f32 = ENEMY_TOWER_X - TOWER_HALF_W;
+pub const LANES: usize = 5;
+pub const LANE_SPREAD: f32 = 13.0;
+pub const MAX_ALIVE_PLAYER: usize = 48;
+pub const MAX_STEP: f32 = 1.0 / 60.0;
+pub const GLOBAL_LOCK: f32 = 0.10;
+pub const TRICKLE_GOLD_PER_SEC: f32 = 0.5;
+pub const BOW_X: f32 = 146.0;
+pub const BOW_H: f32 = 196.0;
+pub const BOW_ARROW_SPEED: f32 = 620.0;
+pub const BOW_GRAVITY: f32 = 520.0;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Team {
+    Player,
+    Enemy,
+}
+
+impl Team {
+    pub fn opponent(self) -> Team {
+        match self {
+            Team::Player => Team::Enemy,
+            Team::Enemy => Team::Player,
+        }
+    }
+    /// +1 for player units (they march right), -1 for enemy units.
+    pub fn dir(self) -> f32 {
+        match self {
+            Team::Player => 1.0,
+            Team::Enemy => -1.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Outcome {
+    Victory,
+    Defeat,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DamageSource {
+    Unit,
+    Bow,
+}
+
+#[derive(Clone, Debug)]
+pub enum SimEvent {
+    Spawned { team: Team, id: u32, kind: crate::data::units::UnitId },
+    Died { team: Team, id: u32, kind: crate::data::units::UnitId, x: f32, lane: u8, gold: u32 },
+    Hit { x: f32, lane: u8, amount: f32, heavy: bool },
+    TowerHit { team: Team, amount: f32, heavy: bool },
+    ArrowFired { x: f32, h: f32 },
+    ArrowHit { x: f32, h: f32 },
+    ShellImpact { x: f32, h: f32, splash: f32 },
+    StatueUpgraded { level: u8 },
+    FrenzyStarted,
+    Outcome(Outcome),
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BattleStats {
+    pub units_spawned: u32,
+    pub kills: u32,
+    pub bow_damage: f32,
+    pub unit_damage: f32,
+    pub tower_damage: f32,
+    pub arrows_fired: u32,
+    pub bow_hits: u32,
+    pub damage_taken: f32,
+}

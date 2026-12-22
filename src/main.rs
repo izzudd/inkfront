@@ -86,6 +86,11 @@ fn setup_shot(app: &mut App, name: &str) {
         "help" => {
             app.screen = Screen::Help;
         }
+        "settings" => {
+            app.profile = demo_profile();
+            app.profile.settings.music = false;
+            app.screen = Screen::Settings;
+        }
         "battle" | "battle_late" | "pause" => {
             let (stage, secs) = if name == "battle_late" { (15u32, 46.0) } else { (8u32, 24.0) };
             app.profile = demo_profile();

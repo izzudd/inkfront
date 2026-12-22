@@ -44,8 +44,8 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done & verified
 - [ ] optional: procedural sound effects under feature `audio` (not shipped; game is silent)
 
 ## P4 — Playtest (desktop, Xvfb)
-- [x] Screenshot every screen (`scripts/shoot.sh`): title, stage select, shop ×2, help, battle, pause,
-      victory, defeat — reviewed for overlap/clipping
+- [x] Screenshot every screen (`scripts/shoot.sh`): title, stage select, shop ×2, help, settings, battle,
+      pause, victory, defeat — reviewed for overlap/clipping
 - [x] Fix issues found: camera y-flip, clipped loadout chips, pips over blurb, orphan glyphs,
       result reward centering, roster/preview spacing, auto-aim label
 - [x] Full `cargo test` suite green (44 tests)

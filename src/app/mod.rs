@@ -3,6 +3,7 @@
 pub mod battle;
 pub mod ui;
 
+use crate::audio::{Audio, Sfx};
 use crate::data::profile::Profile;
 use crate::data::units::UnitId;
 use crate::data::upgrades::MetaId;
@@ -22,6 +23,15 @@ pub enum Screen {
     StageSelect,
     Shop,
     Help,
+    Settings,
+}
+
+/// Settings that can be toggled from the Settings screen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum SettingId {
+    Sound,
+    Music,
+    ScreenShake,
 }
 
 /// Everything the UI can ask the app to do. Renderers only push actions; the
@@ -32,6 +42,8 @@ pub enum Action {
     GoStageSelect,
     GoShop(ShopTab),
     GoHelp,
+    GoSettings,
+    ToggleSetting(SettingId),
     ShopTab(ShopTab),
     StageStep(i32),
     StagePick(u32),
@@ -63,11 +75,14 @@ pub struct App {
     pub time: f32,
     pub save_requested: bool,
     pub quit: bool,
+    pub audio: Audio,
 }
 
 impl App {
     pub fn new(profile: Profile) -> App {
+        let audio = Audio::new(profile.settings.sound, profile.settings.music);
         let mut app = App {
+            audio,
             profile,
             screen: Screen::Title,
             battle: None,
@@ -96,6 +111,7 @@ impl App {
 
     pub fn update(&mut self, dt: f32, ui: &Ui) {
         self.time += dt;
+        self.audio.update_music();
         if let Some((_, t)) = self.toast.as_mut() {
             *t -= dt;
             if *t <= 0.0 {
@@ -126,7 +142,8 @@ impl App {
                 self.profile.settings.manual_angle = a;
             }
             let had_result = sess.result.is_some();
-            sess.update(dt, &mut self.profile);
+            let audio = &mut self.audio;
+            sess.update(dt, &mut self.profile, audio);
             if !had_result && sess.result.is_some() {
                 // Battle just settled: persist the rewards and unlock.
                 self.profile.sanitize();
@@ -144,27 +161,55 @@ impl App {
     pub fn apply(&mut self, a: Action) {
         match a {
             Action::GoTitle => {
+                self.audio.play(Sfx::Click);
                 self.battle = None;
                 self.screen = Screen::Title;
                 self.save_requested = true;
             }
             Action::GoStageSelect => {
+                self.audio.play(Sfx::Click);
                 self.battle = None;
                 self.screen = Screen::StageSelect;
                 self.selected_stage = self.selected_stage.clamp(1, self.profile.best_stage.max(1));
                 self.save_requested = true;
             }
             Action::GoShop(tab) => {
+                self.audio.play(Sfx::Click);
                 self.battle = None;
                 self.shop_tab = tab;
                 self.screen = Screen::Shop;
                 self.save_requested = true;
             }
             Action::GoHelp => {
+                self.audio.play(Sfx::Click);
                 self.screen = Screen::Help;
                 self.battle = None;
             }
-            Action::ShopTab(t) => self.shop_tab = t,
+            Action::GoSettings => {
+                self.audio.play(Sfx::Click);
+                self.screen = Screen::Settings;
+                self.battle = None;
+            }
+            Action::ToggleSetting(id) => {
+                {
+                    let s = &mut self.profile.settings;
+                    match id {
+                        SettingId::Sound => s.sound = !s.sound,
+                        SettingId::Music => s.music = !s.music,
+                        SettingId::ScreenShake => s.screen_shake = !s.screen_shake,
+                    }
+                }
+                self.audio.set_sound(self.profile.settings.sound);
+                self.audio.set_music(self.profile.settings.music);
+                self.audio.update_music();
+                // Clicking the sound toggle back on gives immediate feedback.
+                self.audio.play(Sfx::Click);
+                self.save_requested = true;
+            }
+            Action::ShopTab(t) => {
+                self.audio.play(Sfx::Click);
+                self.shop_tab = t;
+            }
             Action::StageStep(d) => {
                 let n = (self.selected_stage as i32 + d).clamp(1, self.profile.best_stage.max(1) as i32);
                 self.selected_stage = n as u32;
@@ -178,25 +223,37 @@ impl App {
             }
             Action::UnlockUnit(id) => match self.profile.try_unlock(id) {
                 Ok(_) => {
+                    self.audio.play(Sfx::Buy);
                     self.toast(format!("{} joined the tribe!", crate::data::units::def(id).base_name));
                     self.save_requested = true;
                 }
-                Err(e) => self.toast(e),
+                Err(e) => {
+                    self.audio.play(Sfx::Error);
+                    self.toast(e);
+                }
             },
             Action::UpgradeUnit(id) => match self.profile.try_upgrade_unit(id) {
                 Ok(_) => {
+                    self.audio.play(Sfx::Buy);
                     let name = self.profile.unit_title(id);
                     self.toast(format!("{} upgraded: {}", crate::data::units::def(id).base_name, name));
                     self.save_requested = true;
                 }
-                Err(e) => self.toast(e),
+                Err(e) => {
+                    self.audio.play(Sfx::Error);
+                    self.toast(e);
+                }
             },
             Action::UpgradeMeta(id) => match self.profile.try_upgrade_meta(id) {
                 Ok(_) => {
+                    self.audio.play(Sfx::Buy);
                     self.toast(format!("{} upgraded to L{}", crate::data::upgrades::meta_def(id).name, self.profile.meta_level(id)));
                     self.save_requested = true;
                 }
-                Err(e) => self.toast(e),
+                Err(e) => {
+                    self.audio.play(Sfx::Error);
+                    self.toast(e);
+                }
             },
             Action::ToggleLoadout(id) => match self.profile.toggle_loadout(id) {
                 Some(true) => {}

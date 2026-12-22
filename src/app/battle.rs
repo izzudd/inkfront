@@ -1,6 +1,7 @@
 //! Battle session: drives the pure sim at 60 Hz, turns sim events into visual
 //! effects, and settles the result into the player profile exactly once.
 
+use crate::audio::{Audio, Sfx};
 use crate::data::profile::{AppliedRewards, BattleReport, Profile};
 use crate::data::units::UnitId;
 use crate::sim::{Battle, BattleConfig, BattleStats, Outcome, SimEvent, Team, MAX_STEP};
@@ -133,7 +134,7 @@ impl BattleSession {
         }
     }
 
-    pub fn update(&mut self, dt: f32, profile: &mut Profile) {
+    pub fn update(&mut self, dt: f32, profile: &mut Profile, audio: &mut Audio) {
         self.fx.update(dt);
         if self.paused || self.show_pause_menu || self.result.is_some() {
             return;
@@ -151,18 +152,19 @@ impl BattleSession {
             self.end_t += dt;
             self.battle.step(MAX_STEP);
         }
-        self.consume_events();
+        self.consume_events(audio);
         if let Some(outcome) = self.battle.outcome() {
             if !self.settled && self.end_t > 1.15 {
-                self.settle(outcome, profile);
+                self.settle(outcome, profile, audio);
             }
         }
         if self.retreat_requested && !self.settled {
-            self.settle(Outcome::Defeat, profile);
+            self.settle(Outcome::Defeat, profile, audio);
         }
     }
 
-    fn settle(&mut self, outcome: Outcome, profile: &mut Profile) {
+    fn settle(&mut self, outcome: Outcome, profile: &mut Profile, audio: &mut Audio) {
+        audio.play(if outcome == Outcome::Victory { Sfx::Win } else { Sfx::Lose });
         self.settled = true;
         let won = outcome == Outcome::Victory;
         let report = BattleReport {
@@ -188,11 +190,12 @@ impl BattleSession {
         });
     }
 
-    fn consume_events(&mut self) {
+    fn consume_events(&mut self, audio: &mut Audio) {
         let events = self.battle.take_events();
         for e in events {
             match e {
                 SimEvent::Spawned { team, kind, id } => {
+                    audio.play(Sfx::Spawn);
                     let _ = id;
                     let col = ink_color(team, kind);
                     let x = self
@@ -205,6 +208,7 @@ impl BattleSession {
                     self.spawn_puff(x, 30.0, col, 4);
                 }
                 SimEvent::Hit { x, lane, amount, heavy } => {
+                    audio.play(if heavy { Sfx::Heavy } else { Sfx::Hit });
                     let y = lane_y(lane) - 26.0;
                     for _ in 0..(if heavy { 5 } else { 2 }) {
                         self.fx.particles.push(Particle {
@@ -234,6 +238,9 @@ impl BattleSession {
                     }
                 }
                 SimEvent::Died { team, kind, x, lane, gold, .. } => {
+                    if team == Team::Enemy {
+                        audio.play(Sfx::Gold);
+                    }
                     let y = lane_y(lane) - 24.0;
                     let col = if team == Team::Enemy { crate::render::theme::crayon(kind) } else { [0.1, 0.1, 0.12] };
                     for _ in 0..7 {
@@ -264,6 +271,7 @@ impl BattleSession {
                     }
                 }
                 SimEvent::TowerHit { team, amount, heavy } => {
+                    audio.play(Sfx::Tower);
                     self.fx.shake = (self.fx.shake + if heavy { 7.0 } else { 2.2 }).min(16.0);
                     let x = if team == Team::Player { 96.0 } else { 1184.0 };
                     for _ in 0..(if heavy { 6 } else { 3 }) {
@@ -293,7 +301,9 @@ impl BattleSession {
                         });
                     }
                 }
-                SimEvent::ArrowFired { .. } => {}
+                SimEvent::ArrowFired { .. } => {
+                    audio.play(Sfx::Arrow);
+                }
                 SimEvent::ArrowHit { x, h } => {
                     for _ in 0..3 {
                         self.fx.particles.push(Particle {
@@ -311,6 +321,7 @@ impl BattleSession {
                     }
                 }
                 SimEvent::ShellImpact { x, splash, .. } => {
+                    audio.play(Sfx::Shell);
                     let y = crate::sim::GROUND_Y - 6.0;
                     self.fx.shake = (self.fx.shake + 4.0).min(16.0);
                     self.fx.particles.push(Particle {
@@ -341,11 +352,13 @@ impl BattleSession {
                     }
                 }
                 SimEvent::StatueUpgraded { level } => {
+                    audio.play(Sfx::Statue);
                     self.fx.banner = Some((format!("MANA STATUE  LV {}", level), 1.4));
                     self.fx.flash = 0.35;
                     self.fx.flash_color = [0.35, 0.55, 0.85];
                 }
                 SimEvent::FrenzyStarted => {
+                    audio.play(Sfx::Frenzy);
                     self.fx.banner = Some(("THE COLOR TRIBE IS ENRAGED!".to_string(), 2.6));
                     self.fx.flash = 0.7;
                     self.fx.flash_color = [0.85, 0.2, 0.2];

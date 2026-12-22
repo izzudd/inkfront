@@ -262,3 +262,18 @@ ramps +0.4%/s (shown on the HUD), so a stalled battle resolves as a defeat inste
 - Everything maxes out around stage 65–70; the bot's wall is stage 75.
 - Unit efficiency probe (level 1, steady warrior stream, 25 s): mean 5.97 per mana, spread 1.39×
   (worst unit 18% above, best 15% below mean) — inside the ±35% band.
+
+
+### Audio and Settings (added after 1.0.0)
+
+- **Sound effects** (14, synthesised at startup, 22.05 kHz mono 16-bit WAV): click, deploy, hit, heavy
+  hit, loot, arrow, shell, tower hit, purchase, refusal, mana statue, frenzy horn, victory, defeat.
+  Per-effect rate limiting prevents spam when many units die at once.
+- **Music**: a 35.6 s seamless loop (A minor, 108 BPM, 16 bars) with bass, pad, melody and light
+  percussion. Generated in ~40 ms; no asset files ship in the APK.
+- **Settings screen** (title → SETTINGS): *Sound Effects*, *Music*, *Screen Shake* toggles, saved to
+  `profile.settings.{sound, music, screen_shake}`. Old saves default to all three ON. With screen
+  shake off the renderer forces the shake amplitude to zero; with music off the loop is stopped; with
+  sound off no effect is mixed.
+- Audio playback uses macroquad's `audio` feature (quad-snd: OpenSL ES on Android). Desktop dev
+  builds on this host compile without the feature (no ALSA headers), so the game is silent there.

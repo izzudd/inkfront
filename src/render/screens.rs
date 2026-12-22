@@ -10,7 +10,7 @@ use super::icons::{class_icon, unit_doodle, unit_portrait};
 use super::sketch::*;
 use super::theme::*;
 use crate::app::ui::{Rect, Ui};
-use crate::app::{Action, App, ShopTab};
+use crate::app::{Action, App, SettingId, ShopTab};
 
 /// Shared header for menu screens: title, currency readout and a BACK button.
 pub fn menu_header(ui: &Ui, app: &App, title: &str, actions: &mut Vec<Action>, back: Action) {
@@ -85,13 +85,16 @@ pub fn draw_title(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     draw_line(62.0, gy + 6.0, W - 62.0, gy + 6.0, 3.0, INK);
 
     // buttons
-    if button(ui, Rect::new(460.0, 444.0, 360.0, 82.0), "PLAY", Color::new(0.80, 0.92, 0.80, 1.0), Color::new(0.88, 0.97, 0.86, 1.0), true, 1331) {
+    if button(ui, Rect::new(460.0, 428.0, 360.0, 78.0), "PLAY", Color::new(0.80, 0.92, 0.80, 1.0), Color::new(0.88, 0.97, 0.86, 1.0), true, 1331) {
         actions.push(Action::GoStageSelect);
     }
-    if button(ui, Rect::new(490.0, 544.0, 300.0, 60.0), "UPGRADES", Color::new(0.99, 0.94, 0.80, 1.0), Color::new(1.0, 0.97, 0.86, 1.0), true, 1332) {
+    if button(ui, Rect::new(368.0, 518.0, 256.0, 58.0), "UPGRADES", Color::new(0.99, 0.94, 0.80, 1.0), Color::new(1.0, 0.97, 0.86, 1.0), true, 1332) {
         actions.push(Action::GoShop(ShopTab::Units));
     }
-    if button(ui, Rect::new(490.0, 616.0, 300.0, 60.0), "HOW TO PLAY", PAPER_DIM, PAPER_CARD, true, 1333) {
+    if button(ui, Rect::new(656.0, 518.0, 256.0, 58.0), "SETTINGS", Color::new(0.86, 0.93, 0.99, 1.0), Color::new(0.92, 0.97, 1.0, 1.0), true, 1335) {
+        actions.push(Action::GoSettings);
+    }
+    if button(ui, Rect::new(490.0, 590.0, 300.0, 56.0), "HOW TO PLAY", PAPER_DIM, PAPER_CARD, true, 1333) {
         actions.push(Action::GoHelp);
     }
 
@@ -286,4 +289,57 @@ pub fn draw_help(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     }
     label("No ads. No purchases. No energy. Gems come only from clearing new stages.", 640.0, H - 22.0, 20.0, INK_SOFT, Align::Center, false);
     toast_view(app);
+}
+
+// ---------------------------------------------------------------- settings
+
+/// Settings screen: sound effects, music and screen shake toggles.
+pub fn draw_settings(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
+    paper_page();
+    menu_header(ui, app, "SETTINGS", actions, Action::GoTitle);
+
+    let s = &app.profile.settings;
+    let rows: [(SettingId, &str, &str, bool); 3] = [
+        (SettingId::Sound, "SOUND EFFECTS", "Deploys, arrows, cannon blasts, loot, statue upgrades, victory and defeat stings.", s.sound),
+        (SettingId::Music, "MUSIC", "The looping doodle-march soundtrack. Plays on the menus and in battle.", s.music),
+        (SettingId::ScreenShake, "SCREEN SHAKE", "Camera kick when a castle is hit, a shell lands or the Color Tribe goes enraged.", s.screen_shake),
+    ];
+    let mut y = 126.0;
+    for (i, (id, title, desc, on)) in rows.iter().enumerate() {
+        let r = Rect::new(96.0, y, W - 192.0, 108.0);
+        let hover = ui.hover(r);
+        draw_rectangle(r.x + 4.0, r.y + 5.0, r.w, r.h, with_alpha(INK, 0.16));
+        ink_box(r, if hover { Color::new(0.995, 0.978, 0.92, 1.0) } else { PAPER_CARD }, INK, 2.8, 1700 + i as u32);
+        label(title, r.x + 34.0, r.y + 46.0, 32.0, INK, Align::Left, false);
+        wrap_label(desc, r.x + 34.0, r.y + 78.0, 19.0, INK_SOFT, r.w - 360.0, 22.0);
+        let sw = Rect::new(r.right() - 236.0, r.y + 28.0, 190.0, 52.0);
+        toggle_switch(ui, sw, *on, 1710 + i as u32);
+        label(if *on { "ON" } else { "OFF" }, sw.x - 20.0, sw.center().1 + 9.0, 26.0, if *on { C_GREEN_DARK } else { INK_SOFT }, Align::Right, false);
+        if ui.click(r) {
+            actions.push(Action::ToggleSetting(*id));
+        }
+        y += 124.0;
+    }
+
+    label("Settings are saved automatically. All audio is synthesised on the device:", 640.0, y + 28.0, 21.0, INK_SOFT, Align::Center, false);
+    label("no downloads, no ads, no purchases.", 640.0, y + 56.0, 21.0, INK_SOFT, Align::Center, false);
+    if button(ui, Rect::new(490.0, y + 84.0, 300.0, 60.0), "DONE", Color::new(0.80, 0.92, 0.80, 1.0), Color::new(0.88, 0.97, 0.86, 1.0), true, 1720) {
+        actions.push(Action::GoTitle);
+    }
+    toast_view(app);
+}
+
+fn toggle_switch(ui: &Ui, r: Rect, on: bool, seed: u32) {
+    let hover = ui.hover(r);
+    let track = if on { Color::new(0.60, 0.85, 0.62, 1.0) } else { PAPER_DIM };
+    let fill = if hover { tint(track, 0.25) } else { track };
+    draw_rectangle(r.x + 3.0, r.y + 4.0, r.w, r.h, with_alpha(INK, 0.2));
+    ink_box(r, fill, INK, 2.8, seed);
+    let kx = if on { r.right() - r.h * 0.5 - 2.0 } else { r.x + r.h * 0.5 + 2.0 };
+    let c = vec2(kx, r.center().1);
+    draw_circle(c.x, c.y, r.h * 0.5 - 6.0, PAPER_CARD);
+    ink_circle(c, r.h * 0.5 - 6.0, 2.4, INK, seed + 1);
+    if on {
+        draw_circle(c.x, c.y, 4.5, C_GREEN_DARK);
+    }
 }

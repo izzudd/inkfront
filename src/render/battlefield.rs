@@ -15,11 +15,11 @@ use super::theme::*;
 use crate::app::battle::{BattleSession, Particle};
 use crate::app::ui::{Rect, Ui};
 
-pub fn draw_battlefield(sess: &BattleSession, ui: &Ui) {
+pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
     let _ = ui;
     let b = &sess.battle;
     let t = b.time;
-    let shake = sess.fx.shake;
+    let shake = if shake_enabled { sess.fx.shake } else { 0.0 };
     let off = vec2((t * 91.0).sin() * shake, (t * 73.0).cos() * shake * 0.8);
 
     paper_page();

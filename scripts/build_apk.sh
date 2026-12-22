@@ -37,7 +37,7 @@ mkdir -p "$OUT/java" "$OUT/classes" "$OUT/res" "$OUT/apk" "$DIST"
 echo "== [1/6] Rust cdylib"
 for t in $TARGETS; do
   echo "   building $t"
-  cargo build --release --lib --target "$t" --features "${FEATURES:-}" 2>&1 | grep -E "^(error|warning: unused)" -A 6 || true
+  cargo build --release --lib --target "$t" --features "${FEATURES:-audio}" 2>&1 | grep -E "^(error|warning: unused)" -A 6 || true
 done
 
 # --- native libs

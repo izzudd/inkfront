@@ -13,6 +13,7 @@ use crate::app::battle::BattleSession;
 use crate::app::ui::Ui;
 use crate::app::{Action, App, Screen};
 
+
 pub fn draw(app: &App, ui: &Ui) -> Vec<Action> {
     let mut actions: Vec<Action> = Vec::new();
     if let Some(sess) = app.battle.as_ref() {
@@ -23,6 +24,7 @@ pub fn draw(app: &App, ui: &Ui) -> Vec<Action> {
             Screen::StageSelect => screens::draw_stage_select(app, ui, &mut actions),
             Screen::Shop => shop::draw_shop(app, ui, &mut actions),
             Screen::Help => screens::draw_help(app, ui, &mut actions),
+            Screen::Settings => screens::draw_settings(app, ui, &mut actions),
         }
     }
     // Global desktop shortcuts (ignored on touch devices)
@@ -38,7 +40,7 @@ pub fn draw(app: &App, ui: &Ui) -> Vec<Action> {
 }
 
 pub fn draw_battle(app: &App, sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>) {
-    battlefield::draw_battlefield(sess, ui);
+    battlefield::draw_battlefield(sess, ui, app.profile.settings.screen_shake);
     hud::draw_hud(sess, ui, actions);
     if let Some(res) = sess.result.as_ref() {
         hud::draw_result(res, ui, actions, app.time);

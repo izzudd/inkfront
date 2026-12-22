@@ -24,6 +24,12 @@ stages; everything is earnable by playing.
   gain, cooldown) to level 20, unit levels with gold, unlocks and tier-3 ascensions with gems.
 - **Loadout**: pick 6 of your unlocked units to bring into battle.
 - **Save**: one JSON profile, autosaved, atomic writes, corrupt files are backed up not lost.
+- **Audio**: 14 synthesised sound effects (deploy, hits, arrows, cannon blasts, loot, statue, frenzy,
+  victory/defeat) and a 35 s looping chiptune soundtrack, all generated on-device at startup as WAV
+  bytes (no asset files, no downloads).
+- **Settings** (title screen → SETTINGS): toggle **Sound Effects**, **Music** and **Screen Shake**;
+  saved to the profile and respected everywhere (shake is skipped in the renderer, audio is gated in
+  the mixer).
 
 ## Controls (touch / mouse)
 
@@ -32,6 +38,7 @@ stages; everything is earnable by playing.
 - Tap MANA STATUE to buy the next temporary level.
 - 1x/2x speed and pause at the top-right. Pause offers RETREAT (counts as a defeat, keeps looted gold).
 - Esc pauses / goes back on desktop.
+- Title screen: PLAY, UPGRADES, SETTINGS, HOW TO PLAY.
 
 ## Build
 
@@ -40,7 +47,8 @@ Everything is self-contained; no Android Studio or Gradle is used.
 ```bash
 # native developer build + tests (needs a linker; this box uses Zig as `zigcc`, see .cargo/config.toml)
 cargo test
-cargo run --release
+cargo run --release            # silent: the `audio` feature is off on desktop (needs ALSA headers)
+cargo build --release --features audio   # desktop with sound, if alsa-lib dev headers exist
 
 # balance evidence
 cargo run --release --example balance_report
@@ -49,7 +57,7 @@ cargo run --release --example sweep
 # screenshot a screen under Xvfb (software GL)
 scripts/shoot.sh battle              # -> shots/ink_battle.png
 
-# Android APK (NDK + SDK + JDK in $HOME/android-toolchain by default)
+# Android APK (NDK + SDK + JDK in $HOME/android-toolchain by default; builds with --features audio)
 JAVA_HOME=$HOME/android-toolchain/jdk scripts/build_apk.sh
 # -> dist/inkfront-1.0.0.apk  (arm64-v8a + armeabi-v7a, minSdk 24, targetSdk 34)
 ```
@@ -75,7 +83,7 @@ Full numbers: `spec.md` §13 and the `balance_report` output.
 
 `shots/ink_title.png`, `shots/ink_stage.png`, `shots/ink_shop.png`, `shots/ink_shop2.png`,
 `shots/ink_battle.png`, `shots/ink_pause.png`, `shots/ink_result.png`, `shots/ink_defeat.png`,
-`shots/ink_help.png`.
+`shots/ink_help.png`, `shots/ink_settings.png`.
 
 ## Layout
 
@@ -85,6 +93,7 @@ src/data/                           balance tables, stage ladder, save profile
 src/sim/                            deterministic 60 Hz battle sim, enemy AI, ReferenceBot
 src/app/                            screen state machine, battle session, UI helpers
 src/render/                         theme, hand-drawn primitives, doodle art, HUD, screens, shop
+src/audio.rs, src/audio/synth.rs    procedural SFX + music synthesis and playback (feature `audio`)
 src/storage.rs                      profile persistence (desktop + Android JNI bridge)
 src/android_entry.rs                Android entry (`quad_main`) + JNI bridge symbol
 android/                            manifest, Java bridge, launcher icons

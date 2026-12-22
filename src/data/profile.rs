@@ -21,6 +21,19 @@ pub struct Settings {
     pub speed_x2: bool,
     pub manual_angle: f32,
     pub show_help_on_first_battle: bool,
+    /// Toggle sound effects.
+    #[serde(default = "yes")]
+    pub sound: bool,
+    /// Toggle the background music loop.
+    #[serde(default = "yes")]
+    pub music: bool,
+    /// Toggle screen shake on tower hits, explosions and frenzy.
+    #[serde(default = "yes")]
+    pub screen_shake: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl Default for Settings {
@@ -30,6 +43,9 @@ impl Default for Settings {
             speed_x2: false,
             manual_angle: 45.0,
             show_help_on_first_battle: true,
+            sound: true,
+            music: true,
+            screen_shake: true,
         }
     }
 }
@@ -550,6 +566,16 @@ mod tests {
         back.sanitize();
         assert_eq!(back.unit_levels[3], MAX_LEVEL);
         assert_eq!(back.best_stage, 1);
+    }
+
+    #[test]
+    fn old_saves_get_audio_and_shake_on() {
+        let json = r#"{"gold": 50, "settings": {"auto_aim": false}}"#;
+        let p: Profile = serde_json::from_str(json).unwrap();
+        assert!(p.settings.sound);
+        assert!(p.settings.music);
+        assert!(p.settings.screen_shake);
+        assert!(!p.settings.auto_aim);
     }
 
     #[test]

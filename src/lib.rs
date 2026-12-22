@@ -7,6 +7,7 @@
 pub mod android_entry;
 
 pub mod app;
+pub mod audio;
 pub mod data;
 pub mod render;
 pub mod sim;

@@ -63,3 +63,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done & verified
 ## P6 — Handoff
 - [x] README (what it is, controls, build, balance snapshot, screenshots in `shots/`)
 - [ ] git init + commit
+
+## P7 — Web (WebAssembly) + GitHub
+- [x] `src/web_entry.rs` (exported `main`) + shared `src/platform.rs` frame loop for Android/web
+- [x] wasm32 build: `scripts/build_web.sh` -> `docs/{index.html, main.wasm, mq_js_bundle.js, icon.png}`
+- [x] Verified in a real browser (Chromium via CDP): title renders, PLAY -> stage select -> DEPLOY -> battle
+- [x] Repo published under the izzudd account: https://github.com/izzudd/inkfront (public, default branch main)
+- [x] GitHub Pages from `main` /docs: https://izzudd.github.io/inkfront/ (HTTP 200, wasm 589 KB)
+- [ ] web audio (quad-snd web backend needs wasm-bindgen glue) and web saves (localStorage) not implemented

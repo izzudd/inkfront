@@ -42,7 +42,7 @@ stages; everything is earnable by playing.
 
 ## Play in the browser
 
-**https://izzudd.github.io/inkfront/** — the same game compiled to WebAssembly (silent: the web
+**https://izzudd.github.io/inkfront/** (repo: https://github.com/izzudd/inkfront) — the same game compiled to WebAssembly (silent: the web
 build has no audio backend; everything else is identical). Web saves are not persisted between
 visits (no filesystem in the browser sandbox).
 

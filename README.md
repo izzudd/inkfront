@@ -67,7 +67,7 @@ scripts/build_web.sh
 
 # Android APK (NDK + SDK + JDK in $HOME/android-toolchain by default; builds with --features audio)
 JAVA_HOME=$HOME/android-toolchain/jdk scripts/build_apk.sh
-# -> dist/inkfront-1.0.0.apk  (arm64-v8a + armeabi-v7a, minSdk 24, targetSdk 34)
+# -> dist/inkfront-1.0.1.apk  (arm64-v8a + armeabi-v7a, minSdk 24, targetSdk 34)
 ```
 
 The APK is assembled by hand: Rust cdylib (`crate-type = ["cdylib", "rlib"]`, entry `quad_main` in

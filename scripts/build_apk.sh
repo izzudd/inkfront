@@ -54,13 +54,11 @@ for t in $TARGETS; do
 done
 
 echo "== [2/6] Java glue (miniquad)"
+# MainActivity.java is vendored in android/java (miniquad 0.4.11 glue, patched so the hardware
+# volume keys and the BACK button work). QuadNative.java comes straight from miniquad.
 MINIQUAD_DIR=$(ls -d "$HOME/.cargo/registry/src"/*/miniquad-0.4.11 | head -1)
 mkdir -p "$OUT/java/id/izzudd/inkfront" "$OUT/java/quad_native"
-sed -e 's/TARGET_PACKAGE_NAME/id.izzudd.inkfront/g' \
-    -e 's/LIBRARY_NAME/main/g' \
-    -e 's#^\s*//%.*$##' \
-    -e 's/QuadNative.activityOnCreate(this);/QuadNative.activityOnCreate(this);\n        InkBridge.attach(this);/' \
-    "$MINIQUAD_DIR/java/MainActivity.java" > "$OUT/java/id/izzudd/inkfront/MainActivity.java"
+cp "$ROOT/android/java/id/izzudd/inkfront/MainActivity.java" "$OUT/java/id/izzudd/inkfront/MainActivity.java"
 cp "$MINIQUAD_DIR/java/QuadNative.java" "$OUT/java/quad_native/QuadNative.java"
 cp "$ROOT/android/java/id/izzudd/inkfront/InkBridge.java" "$OUT/java/id/izzudd/inkfront/InkBridge.java"
 "$JAVA_HOME/bin/javac" -nowarn -source 8 -target 8 -bootclasspath "$ANDROID_JAR" -classpath "$ANDROID_JAR" \
@@ -95,10 +93,10 @@ if [ ! -f "$KEYSTORE" ]; then
       -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=INKFRONT, OU=Doodle Wars, O=Izzudd, L=Malang, C=ID" >/dev/null 2>&1
 fi
 "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
-    --min-sdk-version $MIN_API --out "$DIST/inkfront-1.0.0.apk" "$OUT/aligned.apk"
-"$BUILD_TOOLS/apksigner" verify --print-certs "$DIST/inkfront-1.0.0.apk" | head -4
+    --min-sdk-version $MIN_API --out "$DIST/inkfront-1.0.1.apk" "$OUT/aligned.apk"
+"$BUILD_TOOLS/apksigner" verify --print-certs "$DIST/inkfront-1.0.1.apk" | head -4
 
 echo "== [6/6] verify"
-"$BUILD_TOOLS/aapt2" dump badging "$DIST/inkfront-1.0.0.apk" | grep -E "^(package|application-label|launchable-activity|sdkVersion|targetSdkVersion|native-code)" || true
-ls -la "$DIST/inkfront-1.0.0.apk"
+"$BUILD_TOOLS/aapt2" dump badging "$DIST/inkfront-1.0.1.apk" | grep -E "^(package|application-label|launchable-activity|sdkVersion|targetSdkVersion|native-code)" || true
+ls -la "$DIST/inkfront-1.0.1.apk"
 echo "APK OK"

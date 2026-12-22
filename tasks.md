@@ -57,7 +57,7 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done & verified
 - [x] `apksigner verify`, `aapt2 dump badging`, manifest checks (exported activity, sensorLandscape,
       configChanges), native libs & JNI symbols present (`quad_main`, `JNI_OnLoad`, Java_quad_*,
       `Java_id_izzudd_inkfront_InkBridge_nativeSetFilesDir`)
-- [x] `dist/inkfront-1.0.0.apk` (1.9 MB) built
+- [x] `dist/inkfront-1.0.1.apk` (2.3 MB) built
 - [ ] install & smoke-test on a real Android device (no device/emulator available on this host)
 
 ## P6 — Handoff
@@ -71,3 +71,15 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done & verified
 - [x] Repo published under the izzudd account: https://github.com/izzudd/inkfront (public, default branch main)
 - [x] GitHub Pages from `main` /docs: https://izzudd.github.io/inkfront/ (HTTP 200, wasm 589 KB)
 - [ ] web audio (quad-snd web backend needs wasm-bindgen glue) and web saves (localStorage) not implemented
+
+## P8 — Android input fixes (1.0.1)
+- [x] Root cause: miniquad's `QuadSurface.onKey` returned `true` for every key, swallowing
+      KEYCODE_VOLUME_UP/DOWN/MUTE (volume buttons did nothing) and KEYCODE_BACK (back never reached
+      `Activity.onBackPressed`)
+- [x] Vendored `MainActivity.java` in `android/java/id/izzudd/inkfront/` (miniquad 0.4.11, MIT/Apache):
+      returns `false` for volume keys and BACK, `setVolumeControlStream(STREAM_MUSIC)`,
+      `onBackPressed()` -> `finishAndRemoveTask()`, `enableOnBackInvokedCallback="false"` in manifest
+- [x] Verified in the built dex: `onKey` compares keyCode 24/25/164/4 and returns false;
+      `onBackPressed` -> `closeGame` -> `finishAndRemoveTask`; `setVolumeControlStream` called
+- [x] Rebuilt APK 1.0.1 (versionCode 2) and the web build
+- [ ] needs a real-device confirmation from Z (volume HUD + back closing the game)

@@ -51,11 +51,62 @@
     <span>Rust + WebAssembly</span>
     <span class="wide">|</span>
     <span class="wide">no ads, no purchases, no pay-to-win</span>
+    <span class="wide">|</span>
+    <span class="wide">keys 1-6 deploy, A bow, U statue</span>
     <span>|</span>
     <a href="https://github.com/izzudd/inkfront" target="_blank" rel="noopener">source</a>
   </div>
 </div>
 <script src="mq_js_bundle.js"></script>
+<script>
+  // Save progress in localStorage. The game calls these two imports (see src/storage.rs) when it
+  // loads at start-up and every time the profile changes.
+  (function () {
+    if (typeof miniquad_add_plugin !== "function") return;
+    var KEY = "inkfront.save.v1";
+    function bytesToString(bytes) {
+      var s = "";
+      for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+      return decodeURIComponent(escape(s));
+    }
+    function stringToBytes(str) {
+      var utf8 = unescape(encodeURIComponent(str));
+      var out = new Uint8Array(utf8.length);
+      for (var i = 0; i < utf8.length; i++) out[i] = utf8.charCodeAt(i);
+      return out;
+    }
+    miniquad_add_plugin({
+      name: "ink_storage",
+      version: 1,
+      register_plugin: function (importObject) {
+        importObject.env.ink_storage_load = function (ptr, cap) {
+          try {
+            var s = window.localStorage.getItem(KEY);
+            if (s === null) return -1;
+            var bytes = stringToBytes(s);
+            if (bytes.length > cap) return -2;
+            new Uint8Array(wasm_memory.buffer, ptr, bytes.length).set(bytes);
+            return bytes.length;
+          } catch (e) { console.warn("inkfront: localStorage load failed", e); return -1; }
+        };
+        importObject.env.ink_storage_save = function (ptr, len) {
+          try {
+            var bytes = new Uint8Array(wasm_memory.buffer, ptr, len);
+            window.localStorage.setItem(KEY, bytesToString(bytes));
+            return 1;
+          } catch (e) { console.warn("inkfront: localStorage save failed", e); return 0; }
+        };
+      }
+    });
+    // ?reset=1 wipes the browser save.
+    try {
+      if (/[?&]reset=1/.test(location.search)) {
+        window.localStorage.removeItem(KEY);
+        history.replaceState(null, "", location.pathname);
+      }
+    } catch (e) {}
+  })();
+</script>
 <script>
   // Block page-level gestures that fight with the game canvas (pinch zoom, double-tap zoom, context menu).
   document.addEventListener('gesturestart', function (e) { e.preventDefault(); });

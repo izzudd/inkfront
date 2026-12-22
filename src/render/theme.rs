@@ -68,6 +68,9 @@ pub const TOWER_ENEMY_X: f32 = ENEMY_TOWER_X;
 
 // ---------------------------------------------------------------- layout
 
+/// True in the WebAssembly build: show keyboard-shortcut hints on the HUD controls.
+pub const KEY_HINTS: bool = cfg!(target_arch = "wasm32");
+
 pub fn card_rect(i: usize) -> Rect {
     let w = 148.0;
     let h = 104.0;

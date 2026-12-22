@@ -5,9 +5,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export PATH="$HOME/.cargo/bin:$PATH"
 cd "$ROOT"
+# JS-provided imports (audio_*, ink_storage_*) are only resolved at run time, so let the
+# linker emit them as wasm imports instead of failing on undefined symbols.
+export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=--import-undefined"
 
 echo "== [1/3] wasm build"
-cargo build --release --lib --target wasm32-unknown-unknown 2>&1 | grep -E "^(error|warning: unused)" -A 6 || true
+cargo build --release --lib --target wasm32-unknown-unknown --features audio 2>&1 | grep -E "^(error|warning: unused)" -A 6 || true
 WASM="target/wasm32-unknown-unknown/release/inkfront.wasm"
 test -f "$WASM" || { echo "wasm build failed"; exit 1; }
 

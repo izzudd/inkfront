@@ -42,9 +42,18 @@ stages; everything is earnable by playing.
 
 ## Play in the browser
 
-**https://izzudd.github.io/inkfront/** (repo: https://github.com/izzudd/inkfront) — the same game compiled to WebAssembly (silent: the web
-build has no audio backend; everything else is identical). Web saves are not persisted between
-visits (no filesystem in the browser sandbox).
+**https://izzudd.github.io/inkfront/** (repo: https://github.com/izzudd/inkfront) — the same game
+compiled to WebAssembly: synthesised sound effects and music, and progress saved in the browser's
+`localStorage` (survives a page refresh; append `?reset=1` to the URL to wipe the save).
+
+Keyboard shortcuts (web only, the matching key tabs are drawn on the HUD controls):
+
+- `1`–`6` — deploy the unit in that loadout slot
+- `A` — toggle the bow between AUTO and MANUAL
+- `Left` / `Right` — nudge the aim angle while in MANUAL
+- `U` — buy the next Mana Statue level
+- `F` — toggle 1x / 2x speed
+- `P` or `Esc` — pause / resume
 
 
 Everything is self-contained; no Android Studio or Gradle is used.
@@ -67,7 +76,7 @@ scripts/build_web.sh
 
 # Android APK (NDK + SDK + JDK in $HOME/android-toolchain by default; builds with --features audio)
 JAVA_HOME=$HOME/android-toolchain/jdk scripts/build_apk.sh
-# -> dist/inkfront-1.0.1.apk  (arm64-v8a + armeabi-v7a, minSdk 24, targetSdk 34)
+# -> dist/inkfront-1.0.2.apk  (arm64-v8a + armeabi-v7a, minSdk 24, targetSdk 34)
 ```
 
 The APK is assembled by hand: Rust cdylib (`crate-type = ["cdylib", "rlib"]`, entry `quad_main` in

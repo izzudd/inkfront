@@ -68,6 +68,10 @@ pub fn draw_hud(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>) {
             let secs = b.cooldowns[id.index()];
             label(&format!("{:.1}", secs.max(0.0)), rr.center().0, rr.y + 62.0, 22.0, PAPER_CARD, Align::Center, false);
         }
+        if KEY_HINTS {
+            // Web only: hotkey tab on the card ("1".."6").
+            key_tab(rr, &format!("{}", i + 1), 970 + i as u32);
+        }
         if affordable && ui.click(r) {
             actions.push(Action::Spawn(*id));
         }
@@ -167,9 +171,20 @@ fn draw_statue_button(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>) 
     } else {
         label(&txt, r.right() - 12.0, r.y + 41.0, 22.0, if maxed { INK_SOFT } else { INK_FAINT }, Align::Right, false);
     }
+    if KEY_HINTS {
+        key_tab(r, "U", 79);
+    }
     if affordable && ui.click(r) {
         actions.push(Action::Statue);
     }
+}
+
+/// Small paper tab on the top-right corner of a control showing its keyboard shortcut
+/// (web build only).
+fn key_tab(r: Rect, text: &str, seed: u32) {
+    let tab = Rect::new(r.right() - 30.0, r.y - 12.0, 26.0, 19.0);
+    ink_box(tab, Color::new(0.99, 0.96, 0.86, 1.0), INK, 1.8, seed);
+    label_mid(text, tab.center().0, tab.center().1, 15.0, INK);
 }
 
 fn speed_button(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>) {
@@ -177,6 +192,9 @@ fn speed_button(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>) {
     let hover = ui.hover(r);
     ink_box(r, if hover { Color::new(0.99, 0.95, 0.82, 1.0) } else { PAPER_CARD }, INK, 2.6, 60);
     label_mid(if sess.speed_x2 { "2x" } else { "1x" }, r.center().0, r.center().1, 26.0, INK);
+    if KEY_HINTS {
+        key_tab(r, "F", 59);
+    }
     if ui.click(r) {
         actions.push(Action::ToggleSpeed);
     }
@@ -189,6 +207,9 @@ fn pause_button(ui: &Ui, actions: &mut Vec<Action>) {
     let c = vec2(r.center().0, r.center().1);
     draw_rectangle(c.x - 9.0, c.y - 11.0, 6.0, 22.0, INK);
     draw_rectangle(c.x + 3.0, c.y - 11.0, 6.0, 22.0, INK);
+    if KEY_HINTS {
+        key_tab(r, "P", 61);
+    }
     if ui.click(r) {
         actions.push(Action::TogglePause);
     }
@@ -215,6 +236,9 @@ fn draw_bow_panel(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>, t: f
     draw_line(c.x - 8.0, c.y, c.x + 14.0, c.y, 2.4, INK);
     poly_fill(&[c + vec2(20.0, 0.0), c + vec2(11.0, -4.0), c + vec2(11.0, 4.0)], INK);
     label(if manual { "MANUAL" } else { "AUTO" }, tr.center().0, tr.bottom() - 16.0, 22.0, INK, Align::Center, false);
+    if KEY_HINTS {
+        key_tab(tr, "A", 67);
+    }
     if ui.click(tr) {
         actions.push(Action::ToggleBowMode);
     }
@@ -237,7 +261,14 @@ fn draw_bow_panel(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>, t: f
     } else {
         label("AUTO-AIM", sr.center().0, sr.y + 32.0, 22.0, INK_SOFT, Align::Center, false);
     }
-    label(if manual { "drag to aim" } else { "tap AUTO to aim yourself" }, sr.center().0, sr.bottom() - 14.0, 15.0, INK_SOFT, Align::Center, false);
+    let aim_hint = if manual {
+        if KEY_HINTS { "drag or Left/Right" } else { "drag to aim" }
+    } else if KEY_HINTS {
+        "press A to switch"
+    } else {
+        "tap AUTO to aim yourself"
+    };
+    label(aim_hint, sr.center().0, sr.bottom() - 14.0, if KEY_HINTS { 14.0 } else { 15.0 }, INK_SOFT, Align::Center, false);
     if manual && sess.dragging_slider {
         let tt = ((ui.mx - track.x) / track.w).clamp(0.0, 1.0);
         let a = slider_to_angle(tt);

@@ -93,10 +93,10 @@ if [ ! -f "$KEYSTORE" ]; then
       -storepass "$KS_PASS" -keypass "$KS_PASS" -dname "CN=INKFRONT, OU=Doodle Wars, O=Izzudd, L=Malang, C=ID" >/dev/null 2>&1
 fi
 "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-key-alias "$KEY_ALIAS" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
-    --min-sdk-version $MIN_API --out "$DIST/inkfront-1.0.1.apk" "$OUT/aligned.apk"
-"$BUILD_TOOLS/apksigner" verify --print-certs "$DIST/inkfront-1.0.1.apk" | head -4
+    --min-sdk-version $MIN_API --out "$DIST/inkfront-1.0.2.apk" "$OUT/aligned.apk"
+"$BUILD_TOOLS/apksigner" verify --print-certs "$DIST/inkfront-1.0.2.apk" | head -4
 
 echo "== [6/6] verify"
-"$BUILD_TOOLS/aapt2" dump badging "$DIST/inkfront-1.0.1.apk" | grep -E "^(package|application-label|launchable-activity|sdkVersion|targetSdkVersion|native-code)" || true
-ls -la "$DIST/inkfront-1.0.1.apk"
+"$BUILD_TOOLS/aapt2" dump badging "$DIST/inkfront-1.0.2.apk" | grep -E "^(package|application-label|launchable-activity|sdkVersion|targetSdkVersion|native-code)" || true
+ls -la "$DIST/inkfront-1.0.2.apk"
 echo "APK OK"

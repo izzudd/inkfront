@@ -1,8 +1,11 @@
 //! Sound effects and background music.
 //!
 //! All audio is synthesised at startup (see `audio::synth`) and played through
-//! macroquad's audio backend when the `audio` cargo feature is on. Desktop dev builds
-//! (and `cargo test`) compile without the feature, where this becomes a silent no-op.
+//! macroquad's audio backend when the `audio` cargo feature is on (Android, web, and desktop
+//! builds that have ALSA headers). Without the feature this becomes a silent no-op.
+//!
+//! Loading differs per platform: native decodes synchronously, while the browser decodes in
+//! the background, so on wasm every sound is a future polled once per frame from `tick()`.
 
 pub mod synth;
 
@@ -46,7 +49,8 @@ impl Audio {
         let _ = sfx;
     }
 
-    /// Call once per frame: starts or stops the music loop to match the setting.
+    /// Call once per frame: advances pending loads and starts or stops the music loop to
+    /// match the setting.
     pub fn update_music(&mut self) {
         #[cfg(feature = "audio")]
         self.engine.set_music(self.music_on);
@@ -64,17 +68,20 @@ mod imp {
 
     use super::synth::{self, Sfx, ALL_SFX};
 
-    /// `load_sound_from_bytes` is async, but on Android/native it resolves on the first
-    /// poll. Drive it with a no-op waker instead of pulling in an executor crate.
-    fn poll_ready<F: Future>(fut: F) -> Option<F::Output> {
+    fn noop_waker() -> Waker {
         fn noop(_: *const ()) {}
         fn clone(p: *const ()) -> RawWaker {
             RawWaker::new(p, &VTABLE)
         }
         static VTABLE: RawWakerVTable = RawWakerVTable::new(clone, noop, noop, noop);
-        let waker = unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) };
+        unsafe { Waker::from_raw(RawWaker::new(std::ptr::null(), &VTABLE)) }
+    }
+
+    /// Poll a future once. On native/Android `load_sound_from_bytes` resolves on the first
+    /// poll, so no executor is needed.
+    fn poll_ready<F: Future>(fut: &mut Pin<Box<F>>) -> Option<F::Output> {
+        let waker = noop_waker();
         let mut cx = Context::from_waker(&waker);
-        let mut fut: Pin<Box<F>> = Box::pin(fut);
         match fut.as_mut().poll(&mut cx) {
             Poll::Ready(v) => Some(v),
             Poll::Pending => None,
@@ -85,8 +92,13 @@ mod imp {
         sounds: Vec<Option<Sound>>,
         music: Option<Sound>,
         music_playing: bool,
+        music_wanted: bool,
         last_play: [f64; 14],
-        ready: bool,
+        /// wasm only: sound loads that are waiting for the browser to finish decoding.
+        #[cfg(target_arch = "wasm32")]
+        pending: Vec<(usize, Pin<Box<dyn Future<Output = Option<Sound>>>>)>,
+        #[cfg(target_arch = "wasm32")]
+        music_pending: Option<Pin<Box<dyn Future<Output = Option<Sound>>>>>,
     }
 
     fn min_gap(sfx: Sfx) -> f64 {
@@ -105,36 +117,80 @@ mod imp {
     impl Engine {
         pub fn new() -> Engine {
             let mut e = Engine {
-                sounds: Vec::new(),
+                sounds: (0..ALL_SFX.len()).map(|_| None).collect(),
                 music: None,
                 music_playing: false,
+                music_wanted: false,
                 last_play: [-10.0; 14],
-                ready: false,
+                #[cfg(target_arch = "wasm32")]
+                pending: Vec::new(),
+                #[cfg(target_arch = "wasm32")]
+                music_pending: None,
             };
-            e.load();
+            #[cfg(not(target_arch = "wasm32"))]
+            e.load_sync();
+            #[cfg(target_arch = "wasm32")]
+            e.start_async();
             e
         }
 
-        fn load(&mut self) {
-            let mut loaded: Vec<Option<Sound>> = Vec::with_capacity(ALL_SFX.len());
+        /// Native / Android: decode every WAV right now.
+        #[cfg(not(target_arch = "wasm32"))]
+        fn load_sync(&mut self) {
             for (i, sfx) in ALL_SFX.iter().enumerate() {
                 let wav = synth::sfx_wav(*sfx);
-                let s = poll_ready(load_sound_from_bytes(&wav)).and_then(|r| r.ok());
-                if s.is_none() {
+                let mut fut = Box::pin(load_sound_from_bytes(&wav));
+                let sound = poll_ready(&mut fut).and_then(|r| r.ok());
+                if sound.is_none() {
                     eprintln!("inkfront audio: could not load sfx {}", i);
                 }
-                loaded.push(s);
+                self.sounds[i] = sound;
             }
-            self.sounds = loaded;
             let wav = synth::music_wav();
-            self.music = poll_ready(load_sound_from_bytes(&wav)).and_then(|r| r.ok());
-            self.ready = true;
+            let mut fut = Box::pin(load_sound_from_bytes(&wav));
+            self.music = poll_ready(&mut fut).and_then(|r| r.ok());
+        }
+
+        /// Web: hand the WAV bytes to the browser's Web Audio decoder and keep a future for
+        /// each sound. `load_sound_from_bytes` holds on to its input slice across frames, so
+        /// the buffers are leaked once (about 1.6 MB for the music loop plus the effects).
+        #[cfg(target_arch = "wasm32")]
+        fn start_async(&mut self) {
+            for (i, sfx) in ALL_SFX.iter().enumerate() {
+                let wav: &'static [u8] = Box::leak(synth::sfx_wav(*sfx).into_boxed_slice());
+                self.pending.push((i, Box::pin(async move { load_sound_from_bytes(wav).await.ok() })));
+            }
+            let wav: &'static [u8] = Box::leak(synth::music_wav().into_boxed_slice());
+            self.music_pending = Some(Box::pin(async move { load_sound_from_bytes(wav).await.ok() }));
+        }
+
+        /// Advance pending decode futures (wasm). A no-op on native.
+        fn tick(&mut self) {
+            #[cfg(target_arch = "wasm32")]
+            {
+                let waker = noop_waker();
+                let mut cx = Context::from_waker(&waker);
+                let mut i = 0;
+                while i < self.pending.len() {
+                    match self.pending[i].1.as_mut().poll(&mut cx) {
+                        Poll::Ready(res) => {
+                            let (idx, _) = self.pending.remove(i);
+                            self.sounds[idx] = res;
+                        }
+                        Poll::Pending => i += 1,
+                    }
+                }
+                if let Some(fut) = self.music_pending.as_mut() {
+                    if let Poll::Ready(res) = fut.as_mut().poll(&mut cx) {
+                        self.music_pending = None;
+                        self.music = res;
+                    }
+                }
+            }
         }
 
         pub fn play(&mut self, sfx: Sfx) {
-            if !self.ready {
-                return;
-            }
+            self.tick();
             let Some(idx) = ALL_SFX.iter().position(|s| *s == sfx) else {
                 return;
             };
@@ -162,20 +218,22 @@ mod imp {
         }
 
         pub fn set_music(&mut self, on: bool) {
-            let Some(music) = self.music.as_ref() else {
+            self.music_wanted = on;
+            self.tick();
+            let Some(music) = self.music.clone() else {
                 return;
             };
-            if on && !self.music_playing {
+            if self.music_wanted && !self.music_playing {
                 play_sound(
-                    music,
+                    &music,
                     PlaySoundParams {
                         looped: true,
                         volume: 0.34,
                     },
                 );
                 self.music_playing = true;
-            } else if !on && self.music_playing {
-                stop_sound(music);
+            } else if !self.music_wanted && self.music_playing {
+                stop_sound(&music);
                 self.music_playing = false;
             }
         }

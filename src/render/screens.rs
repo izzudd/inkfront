@@ -108,7 +108,7 @@ pub fn draw_title(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
 
     let best = if app.profile.cleared_max == 0 { "NO STAGE CLEARED YET".to_string() } else { format!("BEST  STAGE {}", app.profile.cleared_max) };
     label(&best, W - 44.0, 62.0, 26.0, INK, Align::Right, false);
-    label("v1.0.1  |  no ads, no purchases, no pay-to-win", W - 44.0, H - 26.0, 18.0, INK_SOFT, Align::Right, false);
+    label("v1.0.2  |  no ads, no purchases, no pay-to-win", W - 44.0, H - 26.0, 18.0, INK_SOFT, Align::Right, false);
     label("A fan tribute to Cartoon Wars (2010)", 44.0, H - 26.0, 18.0, INK_SOFT, Align::Left, false);
     toast_view(app);
 }
@@ -287,7 +287,11 @@ pub fn draw_help(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
         wrap_label(body, r.x + 86.0, r.y + 58.0, 19.0, INK_SOFT, r.w - 108.0, 22.0);
         y += 94.0;
     }
-    label("No ads. No purchases. No energy. Gems come only from clearing new stages.", 640.0, H - 22.0, 20.0, INK_SOFT, Align::Center, false);
+    if KEY_HINTS {
+        label("KEYS   1-6 deploy   A bow mode   Left/Right aim   U mana statue   F speed   P pause", 640.0, H - 22.0, 18.0, INK_SOFT, Align::Center, false);
+    } else {
+        label("No ads. No purchases. No energy. Gems come only from clearing new stages.", 640.0, H - 22.0, 20.0, INK_SOFT, Align::Center, false);
+    }
     toast_view(app);
 }
 

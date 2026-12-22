@@ -4,7 +4,7 @@
 use macroquad::prelude::*;
 
 use crate::app::ui::Ui;
-use crate::app::App;
+use crate::app::{Action, App};
 use crate::render;
 use crate::storage;
 
@@ -37,6 +37,7 @@ pub async fn run() {
             released: touches().iter().any(|t| t.phase == TouchPhase::Ended) || is_mouse_button_released(MouseButton::Left),
             time: app.time,
         };
+        handle_shortcuts(&mut app);
         app.update(dt, &ui);
         clear_background(theme::DESK);
         let cam = Camera2D {
@@ -58,3 +59,57 @@ pub async fn run() {
 }
 
 use crate::render::theme;
+
+/// Keyboard shortcuts (web build; the desktop loop in `main.rs` has its own copy).
+/// The matching hints are drawn on the HUD buttons when `theme::KEY_HINTS` is on.
+fn handle_shortcuts(app: &mut App) {
+    use macroquad::prelude::KeyCode;
+    // 1..6 deploy the six loadout cards.
+    for (i, key) in [
+        KeyCode::Key1,
+        KeyCode::Key2,
+        KeyCode::Key3,
+        KeyCode::Key4,
+        KeyCode::Key5,
+        KeyCode::Key6,
+    ]
+    .iter()
+    .enumerate()
+    {
+        if is_key_pressed(*key) {
+            if let Some(sess) = app.battle.as_ref() {
+                if let Some(id) = sess.battle.cfg.loadout.get(i).copied() {
+                    app.apply(Action::Spawn(id));
+                }
+            }
+        }
+    }
+    if is_key_pressed(KeyCode::A) {
+        app.apply(Action::ToggleBowMode);
+    }
+    if is_key_pressed(KeyCode::U) {
+        app.apply(Action::Statue);
+    }
+    if is_key_pressed(KeyCode::F) {
+        app.apply(Action::ToggleSpeed);
+    }
+    if is_key_pressed(KeyCode::P) || is_key_pressed(KeyCode::Escape) {
+        app.apply(Action::TogglePause);
+    }
+    // Left / Right nudge the aim angle while the bow is in MANUAL mode.
+    let mut delta = 0.0;
+    if is_key_down(KeyCode::Left) {
+        delta -= 2.0;
+    }
+    if is_key_down(KeyCode::Right) {
+        delta += 2.0;
+    }
+    if delta != 0.0 {
+        if let Some(sess) = app.battle.as_ref() {
+            if sess.battle.bow.manual {
+                let a = sess.battle.bow.angle_deg + delta;
+                app.apply(Action::AimAngle(a));
+            }
+        }
+    }
+}

@@ -83,3 +83,15 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done & verified
       `onBackPressed` -> `closeGame` -> `finishAndRemoveTask`; `setVolumeControlStream` called
 - [x] Rebuilt APK 1.0.1 (versionCode 2) and the web build
 - [ ] needs a real-device confirmation from Z (volume HUD + back closing the game)
+
+## P9 — Web: saves, audio, keyboard (1.0.2)
+- [x] Progress saved in `localStorage` via two wasm imports (`ink_storage_load` / `ink_storage_save`,
+      registered by a `miniquad_add_plugin` in `web/index.html`); verified across a page reload
+- [x] Web audio: wasm built with `--features audio` + `-C link-arg=--import-undefined`; `audio::Engine`
+      polls decode futures each frame on wasm (browser decodeAudioData is async); verified 15/15
+      buffers decoded and AudioContext running after the first click
+- [x] Keyboard shortcuts in `platform.rs` (`handle_shortcuts`): 1-6 deploy, A bow mode, Left/Right aim,
+      U mana statue, F speed, P/Esc pause; hints drawn on HUD key tabs only on wasm (`theme::KEY_HINTS`)
+- [x] `dist/inkfront-1.0.2.apk` (versionCode 3) rebuilt from the same source; desktop build unchanged
+- [ ] web audio still silent until the first click/keypress (browser autoplay policy; the loader
+      resumes the AudioContext on the first gesture)

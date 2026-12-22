@@ -71,11 +71,17 @@ fn backup_corrupt(path: &Path) -> std::io::Result<()> {
     fs::rename(path, dst)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn now_secs() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn now_secs() -> u64 {
+    0
 }
 
 /// Atomic save: write a temp file, fsync, rename over the old one.

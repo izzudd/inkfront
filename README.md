@@ -40,7 +40,12 @@ stages; everything is earnable by playing.
 - Esc pauses / goes back on desktop.
 - Title screen: PLAY, UPGRADES, SETTINGS, HOW TO PLAY.
 
-## Build
+## Play in the browser
+
+**https://izzudd.github.io/inkfront/** — the same game compiled to WebAssembly (silent: the web
+build has no audio backend; everything else is identical). Web saves are not persisted between
+visits (no filesystem in the browser sandbox).
+
 
 Everything is self-contained; no Android Studio or Gradle is used.
 
@@ -56,6 +61,9 @@ cargo run --release --example sweep
 
 # screenshot a screen under Xvfb (software GL)
 scripts/shoot.sh battle              # -> shots/ink_battle.png
+
+# Web (wasm32 -> docs/, served by GitHub Pages)
+scripts/build_web.sh
 
 # Android APK (NDK + SDK + JDK in $HOME/android-toolchain by default; builds with --features audio)
 JAVA_HOME=$HOME/android-toolchain/jdk scripts/build_apk.sh
@@ -96,6 +104,8 @@ src/render/                         theme, hand-drawn primitives, doodle art, HU
 src/audio.rs, src/audio/synth.rs    procedural SFX + music synthesis and playback (feature `audio`)
 src/storage.rs                      profile persistence (desktop + Android JNI bridge)
 src/android_entry.rs                Android entry (`quad_main`) + JNI bridge symbol
+src/web_entry.rs, src/platform.rs   wasm entry (`main`) and the shared Android/web frame loop
+web/, docs/                         page template, vendored macroquad JS loader, built web game
 android/                            manifest, Java bridge, launcher icons
 scripts/                            build_apk.sh, shoot.sh, make_icon.py
 examples/                           balance_report, sweep, playtrace

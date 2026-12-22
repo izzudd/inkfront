@@ -5,10 +5,13 @@
 
 #[cfg(target_os = "android")]
 pub mod android_entry;
+#[cfg(target_arch = "wasm32")]
+pub mod web_entry;
 
 pub mod app;
 pub mod audio;
 pub mod data;
+pub mod platform;
 pub mod render;
 pub mod sim;
 pub mod storage;

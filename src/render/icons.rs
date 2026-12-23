@@ -469,19 +469,28 @@ fn star(center: Vec2, r: f32, col: Color, seed: u32) {
 }
 
 /// Draw a unit inside a UI cell (card, shop row, loadout chip). The doodle is scaled
-/// to fit the cell and sits on a faint paper tile.
+/// to fit cleanly inside the cell (accounting for class height/width and tier accessories).
 pub fn unit_portrait(id: UnitId, level: u8, enemy: bool, cell: Rect, t: f32, dimmed: bool) {
     let tier = crate::data::units::tier_index(level.max(1));
-    let scale = cell.h / 74.0;
-    let feet = vec2(cell.center().0, cell.bottom() - cell.h * 0.14);
+    let fit = match (id, tier) {
+        (UnitId::Golem, 2) => 1.72,
+        (UnitId::Golem, _) => 1.56,
+        (UnitId::Wizard, 2) => 1.32,
+        (UnitId::Wizard, _) => 1.24,
+        (UnitId::Angel, 2) => 1.28,
+        (UnitId::Angel, _) => 1.20,
+        (UnitId::Goblin, 2) => 1.28,
+        (UnitId::Goblin, _) => 1.22,
+        (UnitId::Cannon, _) => 1.16,
+        (UnitId::Ninja, 2) => 1.16,
+        _ => 1.06,
+    };
+    let scale = (cell.h / 74.0) / fit;
+    let feet = vec2(cell.center().0, cell.bottom() - cell.h * 0.12);
+    let flying = crate::data::units::flying_at(id, level.max(1));
+    unit_doodle(id, tier, enemy, feet, scale, t, id.index() as f32, 0.0, false, flying, DoodlePose { in_ui: true, ..Default::default() });
     if dimmed {
-        // desaturated look: draw grey silhouette
-        let flying = crate::data::units::flying_at(id, level.max(1));
-        unit_doodle(id, tier, enemy, feet, scale, t, id.index() as f32, 0.0, false, flying, DoodlePose { in_ui: true, ..Default::default() });
         draw_rectangle(cell.x, cell.y, cell.w, cell.h, with_alpha(PAPER, 0.62));
-    } else {
-        let flying = crate::data::units::flying_at(id, level.max(1));
-        unit_doodle(id, tier, enemy, feet, scale, t, id.index() as f32, 0.0, false, flying, DoodlePose { in_ui: true, ..Default::default() });
     }
 }
 

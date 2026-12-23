@@ -60,6 +60,9 @@ pub enum Action {
     ToggleBowMode,
     ToggleAutoAim,
     ScrollTo(f32),
+    Back,
+    CancelExit,
+    ConfirmExit,
     Resume,
     Retreat,
     Retry,
@@ -75,6 +78,7 @@ pub struct App {
     pub toast: Option<(String, f32)>,
     pub time: f32,
     pub save_requested: bool,
+    pub show_exit_confirm: bool,
     pub quit: bool,
     pub audio: Audio,
 }
@@ -92,6 +96,7 @@ impl App {
             toast: None,
             time: 0.0,
             save_requested: false,
+            show_exit_confirm: false,
             quit: false,
         };
         app.selected_stage = app.profile.frontier_stage();
@@ -318,6 +323,36 @@ impl App {
                 if let Some(sess) = self.battle.as_mut() {
                     sess.set_cam_x(x);
                 }
+            }
+            Action::Back => {
+                if self.show_exit_confirm {
+                    self.show_exit_confirm = false;
+                } else if let Some(sess) = self.battle.as_mut() {
+                    if sess.show_pause_menu {
+                        sess.show_pause_menu = false;
+                        sess.paused = false;
+                    } else if sess.result.is_some() {
+                        self.battle = None;
+                        self.screen = Screen::StageSelect;
+                        self.save_requested = true;
+                    } else {
+                        sess.show_pause_menu = true;
+                        sess.paused = true;
+                    }
+                } else if self.screen != Screen::Title {
+                    self.screen = Screen::Title;
+                    self.save_requested = true;
+                } else {
+                    self.show_exit_confirm = true;
+                }
+            }
+            Action::CancelExit => {
+                self.show_exit_confirm = false;
+            }
+            Action::ConfirmExit => {
+                self.show_exit_confirm = false;
+                self.save_requested = true;
+                self.quit = true;
             }
             Action::Resume => {
                 if let Some(sess) = self.battle.as_mut() {

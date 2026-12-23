@@ -296,18 +296,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        // INKFRONT: the system back button / back gesture closes the game, like Home does.
-        Log.i("INKFRONT", "back pressed -> closing game");
-        closeGame();
-    }
-
-    /** Close the game from the back button: finish the activity and drop it from Recents. */
-    private void closeGame() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            finishAndRemoveTask();
-        } else {
-            finish();
-        }
+        // INKFRONT: forward BACK to Rust so menus go back, battle pauses, and title confirms exit.
+        Log.i("INKFRONT", "back pressed -> forwarding to Rust");
+        InkBridge.notifyBackPressed();
     }
 
     @Override

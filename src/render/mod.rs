@@ -27,14 +27,8 @@ pub fn draw(app: &App, ui: &Ui) -> Vec<Action> {
             Screen::Settings => screens::draw_settings(app, ui, &mut actions),
         }
     }
-    // Global desktop shortcuts (ignored on touch devices)
-    use macroquad::prelude::*;
-    if is_key_pressed(KeyCode::Escape) {
-        if app.battle.is_some() {
-            actions.push(Action::TogglePause);
-        } else if app.screen != Screen::Title {
-            actions.push(Action::GoTitle);
-        }
+    if app.show_exit_confirm {
+        screens::draw_exit_confirm(ui, &mut actions);
     }
     actions
 }

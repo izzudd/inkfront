@@ -50,6 +50,10 @@ pub async fn run() {
             }
         }
         handle_shortcuts(&mut app, dt);
+        #[cfg(target_os = "android")]
+        if crate::android_entry::take_back_pressed() {
+            app.apply(Action::Back);
+        }
         app.update(dt, &ui);
         clear_background(theme::PAPER);
         let cam = Camera2D {
@@ -65,6 +69,11 @@ pub async fn run() {
         if app.save_requested {
             storage::save(&app.profile);
             app.save_requested = false;
+        }
+        if app.quit {
+            #[cfg(target_os = "android")]
+            crate::android_entry::request_exit();
+            app.quit = false;
         }
         next_frame().await;
     }
@@ -105,8 +114,11 @@ fn handle_shortcuts(app: &mut App, dt: f32) {
     if is_key_pressed(KeyCode::F) {
         app.apply(Action::ToggleSpeed);
     }
-    if is_key_pressed(KeyCode::P) || is_key_pressed(KeyCode::Escape) {
+    if is_key_pressed(KeyCode::P) {
         app.apply(Action::TogglePause);
+    }
+    if is_key_pressed(KeyCode::Escape) {
+        app.apply(Action::Back);
     }
     // Left / Right nudge the aim angle while the bow is in MANUAL mode.
     let mut delta = 0.0;

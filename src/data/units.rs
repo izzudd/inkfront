@@ -391,7 +391,7 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         ascend_gems: 7,
         gold_weight: 2.61,
         color: [0.90, 0.35, 0.55],
-        blurb: "Flying skirmisher. Armor-piercing scythes; White/Sky Angels heal allies.",
+        blurb: "Flying skirmisher. Pierce scythes; White/Sky heal allies.",
         raider: true,
         effect: Effect::None,
         pierce: 2,

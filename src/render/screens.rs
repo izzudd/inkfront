@@ -14,11 +14,12 @@ use crate::app::{Action, App, SettingId, ShopTab};
 
 /// Shared header for menu screens: title, currency readout and a BACK button.
 pub fn menu_header(ui: &Ui, app: &App, title: &str, actions: &mut Vec<Action>, back: Action) {
-    label(title, 64.0, 66.0, 46.0, INK, Align::Left, false);
+    let dx = menu_dx();
+    label(title, 64.0 + dx, 66.0, 46.0, INK, Align::Left, false);
     // squiggle underline
-    ink_stroke(vec2(62.0, 78.0), vec2(62.0 + text_w(title, 46.0) + 12.0, 78.0), 3.4, INK, 1301);
-    currency_bar(ui, app, 700.0, 44.0);
-    if button(ui, Rect::new(1096.0, 22.0, 152.0, 50.0), "< BACK", PAPER_DIM, PAPER_CARD, true, 1302) {
+    ink_stroke(vec2(62.0 + dx, 78.0), vec2(62.0 + dx + text_w(title, 46.0) + 12.0, 78.0), 3.4, INK, 1301);
+    currency_bar(ui, app, 700.0 + dx, 44.0);
+    if button(ui, Rect::new(1096.0 + dx, 22.0, 152.0, 50.0), "< BACK", PAPER_DIM, PAPER_CARD, true, 1302) {
         actions.push(back);
     }
 }
@@ -224,21 +225,22 @@ pub fn draw_stage_select(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
         if unlocked {
             unit_portrait(*id, app.profile.level(*id), false, cell, app.time, false);
             let lvl = app.profile.level(*id);
-            label(def(*id).base_name, r.x + 96.0, r.y + 32.0, 19.0, INK, Align::Left, false);
+            let name_sz = if def(*id).base_name.len() > 10 { 16.5 } else { 19.0 };
+            label(def(*id).base_name, r.x + 96.0, r.y + 32.0, name_sz, INK, Align::Left, false);
             label(&format!("L{} | {} mana", lvl, def(*id).mana_cost), r.x + 96.0, r.y + 56.0, 16.0, INK_SOFT, Align::Left, false);
             label(display_name(*id, lvl), r.x + 96.0, r.y + 82.0, 16.0, INK_SOFT, Align::Left, false);
             if selected {
-                let bc = vec2(r.right() - 18.0, r.y + 18.0);
-                draw_circle(bc.x, bc.y, 11.0, C_GREEN);
-                ink_circle(bc, 11.0, 2.0, INK, 1380);
-                draw_line(bc.x - 5.0, bc.y, bc.x - 1.5, bc.y + 4.0, 2.6, PAPER_CARD);
-                draw_line(bc.x - 1.5, bc.y + 4.0, bc.x + 5.0, bc.y - 5.0, 2.6, PAPER_CARD);
+                let bc = vec2(r.right() - 15.0, r.y + 15.0);
+                draw_circle(bc.x, bc.y, 9.5, C_GREEN);
+                ink_circle(bc, 9.5, 1.8, INK, 1380);
+                draw_line(bc.x - 4.2, bc.y, bc.x - 1.2, bc.y + 3.4, 2.4, PAPER_CARD);
+                draw_line(bc.x - 1.2, bc.y + 3.4, bc.x + 4.4, bc.y - 4.2, 2.4, PAPER_CARD);
             }
         } else {
             label(def(*id).base_name, r.x + 16.0, r.y + 32.0, 19.0, INK_SOFT, Align::Left, false);
             label("LOCKED", r.x + 16.0, r.y + 58.0, 17.0, INK_SOFT, Align::Left, false);
-            gem(vec2(r.right() - 56.0, r.y + 76.0), 12.0);
-            label(&format!("{}", def(*id).unlock_gems), r.right() - 38.0, r.y + 83.0, 23.0, INK_SOFT, Align::Right, false);
+            gem(vec2(r.right() - 62.0, r.y + 76.0), 11.0);
+            label(&format!("{}", def(*id).unlock_gems), r.right() - 18.0, r.y + 83.0, 22.0, INK_SOFT, Align::Right, false);
             label("in UPGRADES", r.x + 16.0, r.y + 82.0, 15.0, INK_SOFT, Align::Left, false);
         }
         if ui.click(r) {
@@ -277,7 +279,7 @@ pub fn draw_help(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     ];
     let mut y = 112.0;
     for (i, (head, body)) in items.iter().enumerate() {
-        let r = Rect::new(64.0, y, vw() - 128.0, 86.0);
+        let r = Rect::new(64.0 + menu_dx(), y, W - 128.0, 86.0);
         ink_box(r, PAPER_CARD, with_alpha(INK, 0.85), 2.2, 1400 + i as u32);
         let c = vec2(r.x + 44.0, r.y + 44.0);
         draw_circle(c.x, c.y, 24.0, with_alpha(C_GOLD, 0.55));
@@ -327,10 +329,27 @@ pub fn draw_settings(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
 
     label("Settings are saved automatically. All audio is synthesised on the device:", vw() * 0.5, y + 28.0, 21.0, INK_SOFT, Align::Center, false);
     label("no downloads, no ads, no purchases.", vw() * 0.5, y + 56.0, 21.0, INK_SOFT, Align::Center, false);
-    if button(ui, Rect::new(490.0, y + 84.0, 300.0, 60.0), "DONE", Color::new(0.80, 0.92, 0.80, 1.0), Color::new(0.88, 0.97, 0.86, 1.0), true, 1720) {
+    if button(ui, Rect::new(vw() * 0.5 - 150.0, y + 84.0, 300.0, 60.0), "DONE", Color::new(0.80, 0.92, 0.80, 1.0), Color::new(0.88, 0.97, 0.86, 1.0), true, 1720) {
         actions.push(Action::GoTitle);
     }
     toast_view(app);
+}
+
+/// Confirmation dialog shown when pressing Back / Escape on the Title screen.
+pub fn draw_exit_confirm(ui: &Ui, actions: &mut Vec<Action>) {
+    draw_rectangle(0.0, 0.0, vw(), vh(), with_alpha(INK, 0.48));
+    let panel = Rect::new((vw() - 480.0) * 0.5, (vh() - 250.0) * 0.5, 480.0, 250.0);
+    draw_rectangle(panel.x + 6.0, panel.y + 8.0, panel.w, panel.h, with_alpha(INK, 0.35));
+    ink_box(panel, PAPER_CARD, INK, 3.6, 1801);
+    label("QUIT GAME?", panel.center().0, panel.y + 68.0, 40.0, INK, Align::Center, false);
+    label("Progress is saved automatically.", panel.center().0, panel.y + 106.0, 20.0, INK_SOFT, Align::Center, false);
+    let by = panel.bottom() - 88.0;
+    if button(ui, Rect::new(panel.x + 42.0, by, 186.0, 58.0), "CANCEL", PAPER_DIM, PAPER_CARD, true, 1802) {
+        actions.push(Action::CancelExit);
+    }
+    if button(ui, Rect::new(panel.right() - 228.0, by, 186.0, 58.0), "QUIT", Color::new(0.95, 0.72, 0.70, 1.0), Color::new(0.99, 0.82, 0.80, 1.0), true, 1803) {
+        actions.push(Action::ConfirmExit);
+    }
 }
 
 fn toggle_switch(ui: &Ui, r: Rect, on: bool, seed: u32) {

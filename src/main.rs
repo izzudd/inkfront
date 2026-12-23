@@ -213,6 +213,9 @@ async fn main() {
                 }
             }
         }
+        if is_key_pressed(KeyCode::Escape) {
+            app.apply(Action::Back);
+        }
         if is_key_pressed(KeyCode::F12) {
             let img = get_screen_data();
             let path = format!("/tmp/inkfront_f12_{}.png", frame);
@@ -258,6 +261,9 @@ async fn main() {
                 storage::save(&app.profile);
             }
             app.save_requested = false;
+        }
+        if app.quit {
+            break;
         }
 
         frame += 1;

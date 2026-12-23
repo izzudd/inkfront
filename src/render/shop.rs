@@ -7,7 +7,7 @@ use crate::data::upgrades::{meta_value_text, MetaId, ALL_META, META_MAX_LEVEL};
 use crate::data::profile::UnitUpgrade;
 
 use super::icons::unit_portrait;
-use super::screens::{currency_bar, toast_view};
+use super::screens::toast_view;
 use super::sketch::*;
 use super::theme::*;
 use crate::app::ui::{Rect, Ui};
@@ -15,12 +15,7 @@ use crate::app::{Action, App, ShopTab};
 
 pub fn draw_shop(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     paper_page();
-    label("UPGRADES", 64.0 + menu_dx(), 66.0, 46.0, INK, Align::Left, false);
-    ink_stroke(vec2(62.0, 78.0), vec2(62.0 + text_w("UPGRADES", 46.0) + 12.0, 78.0), 3.4, INK, 1501);
-    currency_bar(ui, app, 700.0, 44.0);
-    if button(ui, Rect::new(1096.0 + menu_dx(), 22.0, 152.0, 50.0), "< BACK", PAPER_DIM, PAPER_CARD, true, 1502) {
-        actions.push(Action::GoTitle);
-    }
+    super::screens::menu_header(ui, app, "UPGRADES", actions, Action::GoTitle);
 
     // tabs
     let tabs = [(ShopTab::Units, "UNITS"), (ShopTab::Fortress, "FORTRESS")];

@@ -1,22 +1,79 @@
-//! Balance bands from spec.md section 7, measured with the ReferenceBot.
+//! Balance bands from spec.md §14, measured with the bot-vs-bot duel harness.
 
-use inkfront::data::units::{def, ALL_UNITS};
-use inkfront::sim::bot::{probe_unit, run_campaign};
+use inkfront::sim::bot::run_campaign;
+use inkfront::sim::duel::{all_tactics, matrix};
+
+/// Tactics 0..8 are single-class spam; 8..13 are compositions.
+const LEVELS: [u8; 3] = [1, 5, 10];
+const SPAM: usize = 8;
+const FIRST_COMBO: usize = 8;
+const TACTICS: usize = 13;
+
+fn stats(level: u8) -> (Vec<Vec<f32>>, Vec<f32>) {
+    let (m, _, _) = matrix(&all_tactics(), level, &[1, 2]);
+    let mean: Vec<f32> = (0..TACTICS)
+        .map(|i| (0..TACTICS).filter(|j| *j != i).map(|j| m[i][j]).sum::<f32>() / (TACTICS - 1) as f32)
+        .collect();
+    (m, mean)
+}
 
 #[test]
-fn unit_efficiency_is_within_band() {
-    let probes: Vec<_> = ALL_UNITS.iter().map(|u| probe_unit(*u, 1)).collect();
-    let mean: f32 = probes.iter().map(|p| p.efficiency).sum::<f32>() / probes.len() as f32;
-    for p in &probes {
-        let ratio = p.efficiency / mean;
-        assert!(
-            (0.65..=1.35).contains(&ratio),
-            "{} is {}% off the mean efficiency ({:.2} vs {:.2})",
-            def(p.id).base_name,
-            (ratio - 1.0) * 100.0,
-            p.efficiency,
-            mean
-        );
+fn single_class_spam_cannot_win_the_field() {
+    for lvl in LEVELS {
+        let (_, mean) = stats(lvl);
+        for s in 0..SPAM {
+            assert!(
+                mean[s] <= 0.82,
+                "level {}: pure spam of class {} wins {:.0}% of its matchups",
+                lvl,
+                s,
+                mean[s] * 100.0
+            );
+        }
+    }
+}
+
+#[test]
+fn every_spam_class_has_a_composition_counter() {
+    for lvl in LEVELS {
+        let (m, _) = stats(lvl);
+        for s in 0..SPAM {
+            let best = (FIRST_COMBO..TACTICS).map(|c| m[c][s]).fold(0.0f32, f32::max);
+            assert!(
+                best >= 0.65,
+                "level {}: spamming class {} is not beaten by any composition (best {:.2})",
+                lvl,
+                s,
+                best
+            );
+        }
+    }
+}
+
+#[test]
+fn compositions_beat_pure_spam() {
+    for lvl in LEVELS {
+        let (m, _) = stats(lvl);
+        let vs_spam = |c: usize| (0..SPAM).map(|s| m[c][s]).sum::<f32>() / SPAM as f32;
+        assert!(vs_spam(9) >= 0.64, "level {}: tank+dps only wins {:.2} vs pure spam", lvl, vs_spam(9));
+        assert!(vs_spam(12) >= 0.55, "level {}: the adaptive comp only wins {:.2} vs pure spam", lvl, vs_spam(12));
+    }
+}
+
+#[test]
+fn no_composition_is_unbeatable() {
+    for lvl in LEVELS {
+        let (m, _) = stats(lvl);
+        for c in FIRST_COMBO..TACTICS {
+            let counter = (0..TACTICS).filter(|j| *j != c).map(|j| m[j][c]).fold(0.0f32, f32::max);
+            assert!(
+                counter >= 0.55,
+                "level {}: composition {} has no counter (best {:.2})",
+                lvl,
+                c,
+                counter
+            );
+        }
     }
 }
 

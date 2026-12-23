@@ -15,6 +15,8 @@ pub const LANE_SPREAD: f32 = 13.0;
 pub const MAX_ALIVE_PLAYER: usize = 48;
 pub const MAX_STEP: f32 = 1.0 / 60.0;
 pub const GLOBAL_LOCK: f32 = 0.10;
+/// How far past its attack range a raider will chase a ranged enemy.
+pub const RAIDER_DIVE_REACH: f32 = 190.0;
 pub const TRICKLE_GOLD_PER_SEC: f32 = 0.5;
 pub const BOW_X: f32 = 146.0;
 pub const BOW_H: f32 = 196.0;

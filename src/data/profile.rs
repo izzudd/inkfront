@@ -455,9 +455,10 @@ mod tests {
     #[test]
     fn unlocking_spends_gems_and_autofills_loadout() {
         let mut p = Profile::new_game();
-        p.gems = 5;
+        let price = crate::data::units::def(UnitId::Ninja).unlock_gems;
+        p.gems = price + 5;
         assert!(p.try_unlock(UnitId::Ninja).is_ok());
-        assert_eq!(p.gems, 2);
+        assert_eq!(p.gems, 5);
         assert!(p.unlocked(UnitId::Ninja));
         assert!(p.is_selected(UnitId::Ninja));
         assert!(p.try_unlock(UnitId::Ninja).is_err());

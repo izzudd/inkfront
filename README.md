@@ -65,8 +65,10 @@ cargo run --release            # silent: the `audio` feature is off on desktop (
 cargo build --release --features audio   # desktop with sound, if alsa-lib dev headers exist
 
 # balance evidence
-cargo run --release --example balance_report
-cargo run --release --example sweep
+cargo run --release --example balance_report    # campaign curve with the ReferenceBot
+cargo run --release --example sweep             # wall stage for maxed profiles
+cargo run --release --example duel_matrix       # bot-vs-bot tactic matrix (balance evidence)
+cargo run --release --example tune 80           # hp/damage multiplier search (1+4 ES)
 
 # screenshot a screen under Xvfb (software GL)
 scripts/shoot.sh battle              # -> shots/ink_battle.png
@@ -76,7 +78,7 @@ scripts/build_web.sh
 
 # Android APK (NDK + SDK + JDK in $HOME/android-toolchain by default; builds with --features audio)
 JAVA_HOME=$HOME/android-toolchain/jdk scripts/build_apk.sh
-# -> dist/inkfront-1.0.2.apk  (arm64-v8a + armeabi-v7a, minSdk 24, targetSdk 34)
+# -> dist/inkfront-1.0.3.apk  (arm64-v8a + armeabi-v7a, minSdk 24, targetSdk 34)
 ```
 
 The APK is assembled by hand: Rust cdylib (`crate-type = ["cdylib", "rlib"]`, entry `quad_main` in
@@ -84,17 +86,35 @@ The APK is assembled by hand: Rust cdylib (`crate-type = ["cdylib", "rlib"]`, en
 and `QuadNative.java` plus our `InkBridge.java` (passes `filesDir` to the Rust save layer) → javac →
 d8 → aapt2 link → zipalign → apksigner with a local keystore.
 
-## Balance snapshot (ReferenceBot, no replays)
+## Strategy (why one-class spam no longer wins)
 
-| Metric | Value |
-|---|---|
-| Cleared stages | 1–74 (first-try 69/74, avg attempts 1.12 for stages 4–60) |
-| Battle time through stage 50 | 2.2 h (battles 60–140 s) |
-| Bow share of player damage | ~21% |
-| Everything maxed at | ~stage 65–70 |
-| Unit efficiency spread | 1.39× (all 8 within ±18% of mean) |
+Eight classes, three jobs each way round; every class has an answer:
 
-Full numbers: `spec.md` §13 and the `balance_report` output.
+- **Tank** (Golem) soaks; put **damage** (Gunner, Wizard, Cannon, Angel, Goblin) behind him.
+- **Area** (Wizard, Cannon) deletes cheap screens (Warrior, Ninja floods).
+- **Raiders** (Ninja, Angel) ignore the front line and dive past tanks at your ranged units, so a
+  tank without a screen or area protection gets its backline eaten.
+- **Single-target bruiser** (Goblin) shreds tanks and castles but has no area damage and loses to
+  swarms.
+- The Color Tribe AI also picks counters to the board it sees from stage 20 (area vs clumps, raiders
+  vs ranged lines, sustained dps vs walls).
+
+Balance is verified with **bot-vs-bot duels** (`src/sim/duel.rs`): eight single-class spam tactics
+and five compositions fight on a symmetric arena, producing a win-rate matrix. Targets: no spam
+tactic beats the field, every spam is beaten by a composition >= 65% of the time, and no composition
+is unbeatable. Before the rebalance one-class spam won 0.73-1.00 of its matchups; after it, every
+class's spam is countered and the top compositions counter each other. `examples/tune.rs` is the
+hyperparameter search (1+4 evolution strategy over hp/damage multipliers) that found the numbers.
+
+| Harness metric | Before | After |
+|---|---|---|
+| Best single-class spam (level 5 / 10) | 0.73 / 0.92 (Ninja) | 0.55 / 0.67 (Cannon / Warrior) |
+| Every spam has a composition counter | no | yes (>= 65%) |
+| Campaign, ReferenceBot | 1-74, avg attempts 1.12 | 40/40 stages at 8 attempts, avg 1.32, wall 70 |
+| Bow share of player damage | ~21% | ~21% |
+
+Full numbers and the research notes: `spec.md` §14; raw output: `cargo run --release --example
+duel_matrix` and `balance_report`.
 
 ## Screenshots
 
@@ -117,6 +137,6 @@ src/web_entry.rs, src/platform.rs   wasm entry (`main`) and the shared Android/w
 web/, docs/                         page template, vendored macroquad JS loader, built web game
 android/                            manifest, Java bridge, launcher icons
 scripts/                            build_apk.sh, shoot.sh, make_icon.py
-examples/                           balance_report, sweep, playtrace
+examples/                           balance_report, sweep, playtrace, duel_matrix, tune, dump_audio
 tests/                              rules, progression, balance
 ```

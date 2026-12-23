@@ -92,6 +92,8 @@ pub struct UnitDef {
     pub color: [f32; 3],
     /// One-line role blurb shown in the shop.
     pub blurb: &'static str,
+    /// Raiders ignore the front line: they dive past tanks toward ranged enemies.
+    pub raider: bool,
 }
 
 pub struct TierDef {
@@ -125,8 +127,8 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Warrior",
         mana_cost: 10,
         cooldown: 0.70,
-        hp: 60.0,
-        dmg: 8.0,
+        hp: 65.0,
+        dmg: 7.0,
         atk_interval: 0.80,
         range: 26.0,
         speed: 95.0,
@@ -137,7 +139,8 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         ascend_gems: 1,
         gold_weight: 1.00,
         color: [0.85, 0.23, 0.20],
-        blurb: "Cheap, quick to call, never wasted.",
+        blurb: "Cheap chaff. Bodies now, bodies later - melts to area damage.",
+        raider: false,
     },
     UnitDef {
         id: UnitId::Ninja,
@@ -145,19 +148,20 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Ninja",
         mana_cost: 16,
         cooldown: 0.90,
-        hp: 54.0,
-        dmg: 13.0,
+        hp: 47.0,
+        dmg: 11.7,
         atk_interval: 0.45,
         range: 28.0,
-        speed: 155.0,
+        speed: 150.0,
         attack: AttackKind::Melee,
         splash: 0.0,
         tower_mult: 1.0,
-        unlock_gems: 3,
+        unlock_gems: 2,
         ascend_gems: 1,
         gold_weight: 1.26,
         color: [0.40, 0.25, 0.80],
-        blurb: "Fastest runner. Spam him and he is everywhere.",
+        blurb: "Fast raider. Dives past tanks at the ranged backline; one clean hit kills him.",
+        raider: true,
     },
     UnitDef {
         id: UnitId::Gunner,
@@ -165,19 +169,20 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Gunner",
         mana_cost: 22,
         cooldown: 1.40,
-        hp: 50.0,
-        dmg: 8.5,
-        atk_interval: 0.28,
+        hp: 37.0,
+        dmg: 6.0,
+        atk_interval: 0.30,
         range: 135.0,
         speed: 70.0,
         attack: AttackKind::Bullet,
         splash: 0.0,
         tower_mult: 1.0,
-        unlock_gems: 6,
+        unlock_gems: 5,
         ascend_gems: 2,
         gold_weight: 1.55,
         color: [0.16, 0.62, 0.66],
-        blurb: "Long arm, steady chip damage from behind the line.",
+        blurb: "Long-range chip damage. Melts walls from behind a tank, dies if reached.",
+        raider: false,
     },
     UnitDef {
         id: UnitId::Cannon,
@@ -185,19 +190,20 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Cannon",
         mana_cost: 36,
         cooldown: 2.20,
-        hp: 100.0,
-        dmg: 20.0,
+        hp: 96.0,
+        dmg: 18.9,
         atk_interval: 1.70,
         range: 165.0,
         speed: 52.0,
         attack: AttackKind::Shell,
         splash: 45.0,
         tower_mult: 2.0,
-        unlock_gems: 10,
+        unlock_gems: 8,
         ascend_gems: 3,
         gold_weight: 1.90,
         color: [0.93, 0.55, 0.13],
-        blurb: "Slow siege gun. Loves castles and clumps of enemies.",
+        blurb: "Slow siege gun. Wipes clumps and castles; useless alone.",
+        raider: false,
     },
     UnitDef {
         id: UnitId::Wizard,
@@ -206,18 +212,19 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         mana_cost: 52,
         cooldown: 3.00,
         hp: 95.0,
-        dmg: 24.0,
+        dmg: 20.9,
         atk_interval: 1.50,
         range: 175.0,
         speed: 60.0,
         attack: AttackKind::Orb,
         splash: 55.0,
         tower_mult: 1.0,
-        unlock_gems: 16,
+        unlock_gems: 12,
         ascend_gems: 5,
         gold_weight: 2.28,
         color: [0.55, 0.20, 0.62],
-        blurb: "Area caster. One orb erases a row of warriors.",
+        blurb: "Area caster. Erases cheap screens; slow and fragile.",
+        raider: false,
     },
     UnitDef {
         id: UnitId::Angel,
@@ -225,19 +232,20 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Dark Angel",
         mana_cost: 76,
         cooldown: 4.00,
-        hp: 118.0,
-        dmg: 27.0,
-        atk_interval: 1.25,
-        range: 185.0,
-        speed: 120.0,
+        hp: 131.0,
+        dmg: 31.1,
+        atk_interval: 1.05,
+        range: 130.0,
+        speed: 125.0,
         attack: AttackKind::Orb,
-        splash: 45.0,
+        splash: 40.0,
         tower_mult: 1.0,
-        unlock_gems: 24,
+        unlock_gems: 18,
         ascend_gems: 7,
         gold_weight: 2.61,
         color: [0.90, 0.35, 0.55],
-        blurb: "Flying striker. Fast, long reach, hits hard.",
+        blurb: "Flying raider. Expensive dive unit that hunts ranged lines.",
+        raider: true,
     },
     UnitDef {
         id: UnitId::Golem,
@@ -245,39 +253,41 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Stone Golem",
         mana_cost: 84,
         cooldown: 5.00,
-        hp: 380.0,
-        dmg: 28.0,
+        hp: 305.0,
+        dmg: 33.0,
         atk_interval: 1.90,
         range: 34.0,
-        speed: 78.0,
+        speed: 70.0,
         attack: AttackKind::Melee,
         splash: 0.0,
         tower_mult: 1.0,
-        unlock_gems: 34,
+        unlock_gems: 26,
         ascend_gems: 10,
         gold_weight: 2.90,
         color: [0.45, 0.55, 0.30],
-        blurb: "Walking wall. Soaks arrows so your casters can work.",
+        blurb: "Walking wall. Soaks everything - put damage behind him.",
+        raider: false,
     },
     UnitDef {
         id: UnitId::Goblin,
         look: Look::Goblin,
         base_name: "Green Goblin",
-        mana_cost: 108,
+        mana_cost: 96,
         cooldown: 6.00,
-        hp: 260.0,
-        dmg: 32.0,
-        atk_interval: 0.95,
+        hp: 180.0,
+        dmg: 28.0,
+        atk_interval: 0.90,
         range: 155.0,
         speed: 110.0,
         attack: AttackKind::Bullet,
-        splash: 35.0,
+        splash: 0.0,
         tower_mult: 1.0,
-        unlock_gems: 46,
+        unlock_gems: 36,
         ascend_gems: 13,
         gold_weight: 3.16,
         color: [0.30, 0.68, 0.28],
-        blurb: "Elite closer. Expensive, and worth every drop of mana.",
+        blurb: "Elite bruiser. Shreds tanks and castles, but swarms eat him alive.",
+        raider: false,
     },
 ];
 
@@ -285,18 +295,18 @@ static WARRIOR_TIERS: [TierDef; 3] = [
     TierDef { name: "Warrior", ..T1 },
     TierDef {
         name: "Veteran Warrior",
-        hp_mult: 1.10,
-        dmg_mult: 1.15,
-        range: Some(44.0),
+        hp_mult: 1.05,
+        dmg_mult: 1.10,
+        range: Some(34.0),
         ..T1
     },
     TierDef {
         name: "Robin Hood",
-        hp_mult: 1.20,
-        dmg_mult: 1.00,
-        speed_mult: 0.80,
-        range: Some(150.0),
-        atk_interval: Some(0.90),
+        hp_mult: 1.15,
+        dmg_mult: 1.15,
+        speed_mult: 0.85,
+        range: Some(100.0),
+        atk_interval: Some(0.85),
         attack: Some(AttackKind::Bullet),
         ..T1
     },
@@ -305,19 +315,18 @@ static NINJA_TIERS: [TierDef; 3] = [
     TierDef { name: "Ninja", ..T1 },
     TierDef {
         name: "Shadow Ninja",
-        hp_mult: 1.0,
-        dmg_mult: 1.15,
-        range: Some(70.0),
-        atk_interval: Some(0.40),
-        attack: Some(AttackKind::Bullet),
+        hp_mult: 1.05,
+        dmg_mult: 1.10,
+        range: Some(32.0),
+        atk_interval: Some(0.42),
         ..T1
     },
     TierDef {
         name: "Storm Ninja",
-        hp_mult: 1.0,
-        dmg_mult: 1.30,
-        speed_mult: 1.10,
-        range: Some(130.0),
+        hp_mult: 1.15,
+        dmg_mult: 1.18,
+        speed_mult: 1.05,
+        range: Some(46.0),
         atk_interval: Some(0.40),
         attack: Some(AttackKind::Bullet),
         ..T1
@@ -327,17 +336,18 @@ static GUNNER_TIERS: [TierDef; 3] = [
     TierDef { name: "Gunner", ..T1 },
     TierDef {
         name: "Rifleman",
-        hp_mult: 1.0,
-        dmg_mult: 1.20,
-        range: Some(150.0),
+        hp_mult: 1.05,
+        dmg_mult: 1.12,
+        range: Some(145.0),
         ..T1
     },
     TierDef {
         name: "Gatling Gunner",
         hp_mult: 1.15,
-        dmg_mult: 0.95,
-        speed_mult: 1.60,
+        dmg_mult: 0.70,
+        speed_mult: 1.30,
         atk_interval: Some(0.18),
+        range: Some(140.0),
         ..T1
     },
 ];
@@ -346,17 +356,17 @@ static CANNON_TIERS: [TierDef; 3] = [
     TierDef {
         name: "Mortar",
         hp_mult: 1.0,
-        dmg_mult: 1.20,
-        range: Some(200.0),
-        splash: Some(60.0),
+        dmg_mult: 1.12,
+        range: Some(190.0),
+        splash: Some(55.0),
         ..T1
     },
     TierDef {
         name: "Siege Mortar",
         hp_mult: 1.0,
-        dmg_mult: 1.35,
-        splash: Some(85.0),
-        tower_mult: Some(2.5),
+        dmg_mult: 1.25,
+        splash: Some(72.0),
+        tower_mult: Some(2.4),
         ..T1
     },
 ];
@@ -364,17 +374,17 @@ static WIZARD_TIERS: [TierDef; 3] = [
     TierDef { name: "Black Wizard", ..T1 },
     TierDef {
         name: "White Wizard",
-        hp_mult: 1.10,
-        dmg_mult: 1.20,
-        splash: Some(70.0),
+        hp_mult: 1.08,
+        dmg_mult: 1.12,
+        splash: Some(65.0),
         ..T1
     },
     TierDef {
         name: "Archwizard",
-        hp_mult: 1.10,
-        dmg_mult: 1.40,
-        range: Some(195.0),
-        splash: Some(100.0),
+        hp_mult: 1.15,
+        dmg_mult: 1.22,
+        range: Some(190.0),
+        splash: Some(85.0),
         ..T1
     },
 ];
@@ -382,17 +392,17 @@ static ANGEL_TIERS: [TierDef; 3] = [
     TierDef { name: "Dark Angel", ..T1 },
     TierDef {
         name: "White Angel",
-        hp_mult: 1.25,
-        dmg_mult: 1.25,
-        speed_mult: 0.90,
+        hp_mult: 1.12,
+        dmg_mult: 1.12,
+        speed_mult: 0.95,
         ..T1
     },
     TierDef {
         name: "Sky Angel",
-        hp_mult: 1.25,
-        dmg_mult: 1.40,
-        speed_mult: 1.15,
-        splash: Some(60.0),
+        hp_mult: 1.22,
+        dmg_mult: 1.22,
+        speed_mult: 1.10,
+        splash: Some(55.0),
         ..T1
     },
 ];
@@ -400,17 +410,17 @@ static GOLEM_TIERS: [TierDef; 3] = [
     TierDef { name: "Stone Golem", ..T1 },
     TierDef {
         name: "Veteran Golem",
-        hp_mult: 1.20,
-        dmg_mult: 1.20,
-        range: Some(40.0),
+        hp_mult: 1.15,
+        dmg_mult: 1.12,
+        range: Some(38.0),
         ..T1
     },
     TierDef {
         name: "Stone Colossus",
-        hp_mult: 1.35,
-        dmg_mult: 1.35,
-        speed_mult: 1.10,
-        splash: Some(40.0),
+        hp_mult: 1.28,
+        dmg_mult: 1.22,
+        speed_mult: 1.06,
+        splash: Some(45.0),
         ..T1
     },
 ];
@@ -418,17 +428,15 @@ static GOBLIN_TIERS: [TierDef; 3] = [
     TierDef { name: "Green Goblin", ..T1 },
     TierDef {
         name: "Hobgoblin",
-        hp_mult: 1.20,
-        dmg_mult: 1.20,
-        splash: Some(45.0),
+        hp_mult: 1.12,
+        dmg_mult: 1.15,
         ..T1
     },
     TierDef {
         name: "Goblin King",
-        hp_mult: 1.35,
-        dmg_mult: 1.40,
-        speed_mult: 1.10,
-        splash: Some(55.0),
+        hp_mult: 1.22,
+        dmg_mult: 1.30,
+        speed_mult: 1.06,
         ..T1
     },
 ];
@@ -482,6 +490,38 @@ pub struct Stats {
     pub tower_mult: f32,
     pub attack: AttackKind,
     pub flying: bool,
+    pub raider: bool,
+}
+
+// ---------------------------------------------------------------- tuning overrides
+//
+// The bot-vs-bot tuner (examples/tune.rs) tries many candidate hp/damage multipliers in
+// parallel. Overrides are thread-local and default to 1.0, so the shipped game always
+// uses the numbers in `DEFS`. `examples/tune.rs` prints the multiplier it settled on.
+
+#[derive(Clone, Copy)]
+pub struct Tune {
+    pub hp_mul: [f32; UNIT_COUNT],
+    pub dmg_mul: [f32; UNIT_COUNT],
+}
+
+impl Default for Tune {
+    fn default() -> Self {
+        Tune { hp_mul: [1.0; UNIT_COUNT], dmg_mul: [1.0; UNIT_COUNT] }
+    }
+}
+
+thread_local! {
+    static TUNE: std::cell::RefCell<Tune> = std::cell::RefCell::new(Tune::default());
+}
+
+/// Set per-unit hp/damage multipliers for the current thread (balance tooling only).
+pub fn set_tuning(t: Tune) {
+    TUNE.with(|c| *c.borrow_mut() = t);
+}
+
+pub fn tuning() -> Tune {
+    TUNE.with(|c| *c.borrow())
 }
 
 /// Resolve final numbers for a unit at a level. `hp_mult` / `dmg_mult` apply the
@@ -490,9 +530,11 @@ pub fn stats_at(id: UnitId, level: u8, hp_mult: f32, dmg_mult: f32) -> Stats {
     let d = def(id);
     let t = tier(id, level);
     let s = level_scale(level);
+    let tune = tuning();
+    let i = id.index();
     Stats {
-        hp: d.hp * s * t.hp_mult * hp_mult,
-        dmg: d.dmg * s * t.dmg_mult * dmg_mult,
+        hp: d.hp * s * t.hp_mult * hp_mult * tune.hp_mul[i],
+        dmg: d.dmg * s * t.dmg_mult * dmg_mult * tune.dmg_mul[i],
         atk_interval: t.atk_interval.unwrap_or(d.atk_interval),
         range: t.range.unwrap_or(d.range),
         speed: d.speed * t.speed_mult,
@@ -500,6 +542,7 @@ pub fn stats_at(id: UnitId, level: u8, hp_mult: f32, dmg_mult: f32) -> Stats {
         tower_mult: t.tower_mult.unwrap_or(d.tower_mult),
         attack: t.attack.unwrap_or(d.attack),
         flying: matches!(id, UnitId::Angel),
+        raider: d.raider,
     }
 }
 
@@ -559,10 +602,10 @@ mod tests {
     #[test]
     fn warrior_t3_becomes_ranged() {
         assert_eq!(stats_at(UnitId::Warrior, 1, 1.0, 1.0).attack, AttackKind::Melee);
-        assert_eq!(stats_at(UnitId::Warrior, 5, 1.0, 1.0).range, 44.0);
+        assert_eq!(stats_at(UnitId::Warrior, 5, 1.0, 1.0).range, 34.0);
         let s = stats_at(UnitId::Warrior, 10, 1.0, 1.0);
         assert_eq!(s.attack, AttackKind::Bullet);
-        assert!(s.range > 100.0);
+        assert!(s.range > 90.0);
     }
 
     #[test]
@@ -572,8 +615,8 @@ mod tests {
         assert!((a.hp - def(UnitId::Ninja).hp).abs() < 0.01);
         assert!((b.dmg - def(UnitId::Gunner).dmg).abs() < 0.01);
         let s10 = stats_at(UnitId::Ninja, 10, 1.0, 1.0);
-        // 1.72 level scale * 1.30 tier dmg
-        assert!((s10.dmg - def(UnitId::Ninja).dmg * 1.72 * 1.30).abs() < 0.01);
+        // 1.72 level scale * 1.18 tier dmg
+        assert!((s10.dmg - def(UnitId::Ninja).dmg * 1.72 * 1.18).abs() < 0.01);
     }
 
     #[test]

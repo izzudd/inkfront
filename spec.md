@@ -219,7 +219,7 @@ few optional synthesized blips, iOS/web builds, in-app purchases of any kind.
 - In-battle "Mana Booster Statue": spend mana for temporary mana-regen/cap growth.
 - Main criticism (Pocket Gamer, 2012): pay-to-win gem walls and grind. Our design removes both.
 
-## 13. Shipped Tuning Snapshot (v1.0.0) — supersedes the estimates in sections 4–7
+## 13. Shipped Tuning Snapshot (v1.0.0) — superseded by §14 for units, bow base and ladder scaling
 
 The numbers above were the design baseline; the shipped build was tuned with the ReferenceBot
 harness (`cargo run --release --example balance_report`). Where this section disagrees with a
@@ -277,3 +277,113 @@ ramps +0.4%/s (shown on the HUD), so a stalled battle resolves as a defeat inste
   sound off no effect is mixed.
 - Audio playback uses macroquad's `audio` feature (quad-snd: OpenSL ES on Android). Desktop dev
   builds on this host compile without the feature (no ALSA headers), so the game is silent there.
+
+## 14. Rebalance for strategy diversity (v1.0.3) — bot-vs-bot tuning
+
+**Problem (reported by players):** spamming a single class - "veteran ninja only" - cleared the
+ladder. The roster had one dominant option, so the tank / damage / area composition the game is
+about was never needed.
+
+### 14.1 What the research says
+
+- **No invincible unit, only matchups.** Clash Royale's units form a rock-paper-scissors web: a
+  near-indestructible Giant is shredded by a high-damage Mini P.E.K.K.A, which is helpless against
+  flyers; massed Archers beat flyers but melt to a splash Bomber (gamedeveloper.com, "Three days
+  with Clash Royale").
+- **Transitive + intransitive balance.** Cheap cards are balanced by cost efficiency (transitive);
+  roles are balanced by counters (intransitive): swarms beat single-target hitters, splash beats
+  swarms, tanks beat swarms, sustained damage beats tanks. Role variety ("fruitiness") is what keeps
+  a metagame alive (mechanicsofmagic.com, "Critical Play: Is this game balanced?").
+- **Intransitive mechanics need a cycle, not a ladder.** If one option beats everything the game
+  collapses to that option (gamebalanceconcepts, "Level 9: Intransitive Mechanics"; GDC, "Quest for a
+  Healthy Metagame: Balancing Cards in Clash Royale").
+- **Design first, metrics second.** Supercell balances by design intent and uses win / use rates as
+  a sanity check (gamedeveloper.com, "Clash Royale's card balancing guru leans less on metrics, more
+  on design intuition").
+- **Automated search over simulated matches works.** "Ludus" (AAAI-22) optimises auto-battler card
+  stats against a target metagame; "Metagame Autobalancing" (IEEE CoG 2020) and evolutionary RTS
+  balancing papers do the same with parameter search over bot-played matches.
+
+### 14.2 What changed
+
+**1. Raiders (new rule).** Ninja and Angel are *raiders*: when an enemy ranged unit is within reach
+(attack range + 190 px) they run past tanks to hit it, even while melee units are hitting them. That
+gives "tank + damage behind it" a real weakness without adding a new stat.
+
+**2. New unit numbers** (level 1, tier 1):
+
+| Unit | Mana | HP | Dmg | Interval | DPS | Range | Splash | Role |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Warrior | 10 | 65 | 7.0 | 0.80 | 8.8 | 26 | - | cheap chaff / screen; melts to area |
+| Ninja | 16 | 47 | 11.7 | 0.45 | 26.0 | 28 | - | raider: dives ranged & castles; one clean hit kills |
+| Gunner | 22 | 37 | 6.0 | 0.30 | 20.0 | 135 | - | single-target chip; wall-killer when protected |
+| Cannon | 36 | 96 | 18.9 | 1.70 | 11.1 | 165 | 45 | siege / area; tower x2.0; poor alone |
+| Black Wizard | 52 | 95 | 20.9 | 1.50 | 13.9 | 175 | 55 | area caster; deletes clumps |
+| Dark Angel | 76 | 131 | 31.1 | 1.05 | 29.6 | 130 | 40 | premium raider |
+| Stone Golem | 84 | 305 | 33.0 | 1.90 | 17.4 | 34 | - | wall; pair with damage behind |
+| Green Goblin | 96 | 180 | 28.0 | 0.90 | 31.1 | 155 | - | elite single-target bruiser; swarms eat him |
+
+Tier forms lose their biggest outliers: Ninja T2/T3 no longer jump to 70/130 range at 0.40 s swings
+(Shadow Ninja 32 px, Storm Ninja 46 px); Gatling Gunner trades per-shot damage (x0.70) for a 0.18 s
+interval; Goblin has no splash at any tier. Tier multipliers now sit at +5..15% (T2) and +15..28%
+(T3) instead of up to +40%.
+
+**3. Enemy AI answers the board (stage 20+).** Every other think the Color Tribe commander weighs a
+counter to what the player has on the field: area damage vs 3+ cheap bodies, raiders vs 2+ ranged
+units, single-target dps vs walls (40% chance to take it).
+
+**4. Bow base damage 20 -> 24** (player-only asset, does not affect the duel matrix): gives the
+player a reliable tool while the ladder's smarter AI is ramping up.
+
+**5. Ladder scaling softened** because the AI is smarter: enemy HP +3.3%/stage (was 4.3%), damage
++2.8% (was 3.9%), tower HP +9.2% (was 10.5%), mana cap +2.2/stage (was 3.0), mana regen +0.092/stage
+(was 0.135). Enemy roster unlocks moved out a little (Cannon 10, Wizard 14, Angel 19, Golem 26,
+Goblin 32) and player unlock prices / gem income rebalanced (Ninja 2, Gunner 5, Cannon 8, Wizard 12,
+Angel 18, Golem 26, Goblin 36; first-clear gems `1 + stage/4` capped at 8 + milestone) so the
+player's roster tracks the enemy's.
+
+### 14.3 The harness
+
+`src/sim/duel.rs` runs symmetric bot-vs-bot duels: identical mana, card costs, cooldowns and card
+levels for both sides, no bow, no stage scaling, 1200 HP towers, 120 s cap (timeout decided by tower
+HP). Thirteen tactics are compared: eight single-class spam bots and five compositions -
+
+- `Swarm` (Warrior screen + Ninja flood), `TankDps` (Golem, Gunner, Wizard),
+- `Siege` (Warrior screen + Cannon + Wizard), `Raiders` (Ninja + Angel),
+- `Adaptive` (six roles; reads the enemy board like the campaign AI).
+
+Both seat orders are played with the same seeds, so every pair yields an anti-symmetric win-rate
+matrix. `examples/duel_matrix.rs` prints it; `examples/tune.rs` searches per-unit hp/damage
+multipliers with a (1+4) evolution strategy in four threads against a loss built from the targets
+below. Candidates are applied through a thread-local override (`units::set_tuning`); the shipped
+numbers were baked into `units.rs` by hand from the best run.
+
+**Targets:** every spam tactic's mean win rate vs the field `<= 0.82`; every spam beaten by at least
+one composition `>= 65%` of the time; TankDps and Adaptive beat spam fields; no composition
+unbeaten (`>= 55%` counter exists).
+
+### 14.4 Result (4 seeds per pair, mirrored)
+
+| Level | Dominance (best tactic vs field) | Worst single-class spam mean | Every spam has a comp counter | Comps vs spam (tankdps / adaptive / siege) |
+|---|---:|---:|---:|---|
+| 1 | 0.76 | 0.76 (Warrior) | yes, 1.00 | .72 / .76 / .91 |
+| 5 | 0.83 (Siege) | 0.55 (Cannon) | yes, 1.00 | .69 / .58 / .88 |
+| 10 | 0.71 | 0.67 (Warrior) | yes, 0.75 | .78 / .81 / .58 |
+
+Before the pass (same harness): dominance 0.91-1.00 at every level, spam_Ninja 0.73 at level 5 and
+0.92 at level 10, spam_GreenGoblin 0.82-0.92 - one-class spam won the field. After: every class's
+spam is answered by a composition (>= 65% of the time), and the top compositions are themselves
+countered (Siege loses to TankDps and Angel spam, TankDps loses to Cannon spam, Adaptive has no free
+lunch).
+
+### 14.5 Campaign after the pass (ReferenceBot, no replays)
+
+The reference bot now plays a role-based policy (screens, counters, tanks, damage behind, banking
+for the card it wants, Mana Statue levels) instead of "spend every 10 mana", which was exactly the
+spam the rebalance punishes.
+
+- `balance_report 40 8`: **40/40 stages cleared**, 34 first-try, **avg attempts 1.32** (stages 4-60),
+  bow share 21%, ladder wall for a maxed profile at **stage 70** (`examples/sweep`).
+- `balance_report 25 6`: 25/25, avg 1.55, bow 24%.
+- `tests/balance.rs` asserts the matrix targets at levels 1, 5, 10 and the campaign curve bands
+  (runs in ~1 s).

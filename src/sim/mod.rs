@@ -7,6 +7,7 @@ pub mod ai;
 pub mod bot;
 pub mod bow;
 pub mod combat;
+pub mod duel;
 pub mod projectile;
 pub mod spawn;
 pub mod types;
@@ -45,6 +46,18 @@ pub struct BattleConfig {
     pub bow_manual: bool,
     pub bow_angle: f32,
     pub seed: u64,
+    /// When set, both sides play by identical rules: same mana, same card costs and
+    /// cooldowns, stage scaling off and no bow. Used by the bot-vs-bot balance tools.
+    pub duel: Option<DuelCfg>,
+}
+
+/// Rules override for a symmetric bot-vs-bot duel.
+#[derive(Clone, Debug)]
+pub struct DuelCfg {
+    /// Hit points of both towers.
+    pub tower_hp: f32,
+    /// Cards the opposing side may deploy.
+    pub enemy_deck: Vec<UnitId>,
 }
 
 impl BattleConfig {
@@ -64,6 +77,7 @@ impl BattleConfig {
             bow_manual: !p.settings.auto_aim,
             bow_angle: p.settings.manual_angle,
             seed: 0,
+            duel: None,
         }
     }
 
@@ -86,6 +100,7 @@ impl BattleConfig {
             bow_manual: false,
             bow_angle: 45.0,
             seed: 0,
+            duel: None,
         }
     }
 }
@@ -109,6 +124,9 @@ pub struct Battle {
     pub statue_level: u8,
     pub cooldowns: [f32; UNIT_COUNT],
     pub global_lock: f32,
+    /// Per-card cooldowns for the opposing side; only used in duel mode.
+    pub enemy_cooldowns: [f32; UNIT_COUNT],
+    pub enemy_global_lock: f32,
 
     /// Index 0 = player tower, index 1 = enemy tower (`team_idx`).
     pub towers: [Tower; 2],
@@ -159,10 +177,14 @@ impl Battle {
         let stage = cfg.stage.max(1);
         let seed = if cfg.seed == 0 { stage as u64 * 7919 + 0x51ED } else { cfg.seed };
         let tempo = stages::tempo(stage);
-        let enemy_cap = stages::enemy_mana_cap(stage);
-        let enemy_regen = stages::enemy_mana_regen(stage);
+        let duel = cfg.duel.is_some();
+        let enemy_cap = if duel { cfg.mana_cap } else { stages::enemy_mana_cap(stage) };
+        let enemy_regen = if duel { cfg.mana_regen } else { stages::enemy_mana_regen(stage) };
         let player_tower = Tower { hp: cfg.player_tower_hp, max_hp: cfg.player_tower_hp };
-        let e_tower_hp = stages::enemy_tower_hp(stage);
+        let e_tower_hp = match &cfg.duel {
+            Some(d) => d.tower_hp,
+            None => stages::enemy_tower_hp(stage),
+        };
         let enemy_tower = Tower { hp: e_tower_hp, max_hp: e_tower_hp };
         let bow = Bow::new(&cfg);
         let ai = EnemyAI::new(stage, tempo, stages::enemy_roster(stage));
@@ -181,18 +203,20 @@ impl Battle {
             statue_level: 0,
             cooldowns: [0.0; UNIT_COUNT],
             global_lock: 0.0,
+            enemy_cooldowns: [0.0; UNIT_COUNT],
+            enemy_global_lock: 0.0,
             towers: [player_tower, enemy_tower],
             units: Vec::new(),
             shots: Vec::new(),
             arrows: Vec::new(),
             bow,
             ai,
-            enemy_mana: enemy_cap * 0.5,
+            enemy_mana: enemy_cap * if duel { upgrades::START_MANA_FRACTION } else { 0.5 },
             enemy_mana_cap: enemy_cap,
             enemy_mana_regen: enemy_regen,
-            enemy_hp_mult: stages::enemy_hp_mult(stage),
-            enemy_dmg_mult: stages::enemy_dmg_mult(stage),
-            enemy_max_alive: stages::enemy_max_alive(stage),
+            enemy_hp_mult: if duel { 1.0 } else { stages::enemy_hp_mult(stage) },
+            enemy_dmg_mult: if duel { 1.0 } else { stages::enemy_dmg_mult(stage) },
+            enemy_max_alive: if duel { MAX_ALIVE_PLAYER } else { stages::enemy_max_alive(stage) },
             frenzy: 1.0,
             gold: 0.0,
             gold_mult,
@@ -305,19 +329,22 @@ impl Battle {
             return;
         }
         self.time += dt;
-        if self.time > stages::FRENZY_START {
+        let duel = self.cfg.duel.is_some();
+        if !duel && self.time > stages::FRENZY_START {
             if self.frenzy <= 1.0 {
                 self.events.push(SimEvent::FrenzyStarted);
             }
             self.frenzy = 1.0 + (self.time - stages::FRENZY_START) * stages::FRENZY_RAMP_PER_SEC;
         }
         self.step_mana(dt);
-        self.step_bow();
-        {
-            // EnemyAI is taken out so it can hold `&mut Battle` while deciding.
-            let mut ai = std::mem::take(&mut self.ai);
-            ai.step(self, dt);
-            self.ai = ai;
+        if !duel {
+            self.step_bow();
+            {
+                // EnemyAI is taken out so it can hold `&mut Battle` while deciding.
+                let mut ai = std::mem::take(&mut self.ai);
+                ai.step(self, dt);
+                self.ai = ai;
+            }
         }
         self.step_units(dt);
         self.step_shots(dt);

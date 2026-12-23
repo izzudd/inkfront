@@ -23,10 +23,12 @@ pub struct PlayResult {
     pub enemy_tower_hp: f32,
 }
 
-/// One tick of bot decision making.
-fn bot_act(b: &mut Battle) {
-    // Mana Statue: pays for itself after a while; take the first three levels once
-    // the fight has settled and we have spare mana.
+/// One tick of bot decision making: a role-based "reasonable player" (spec.md §13).
+/// It answers the enemy board (area damage against clumps and raiders, sustained
+/// damage against walls, raiders against backlines), keeps one tank or a thin warrior
+/// screen in front, and otherwise spends on damage behind that front.
+pub fn bot_step(b: &mut Battle) {
+    // Mana Statue: take the first three levels once the fight has settled.
     if b.statue_level < 3 {
         if let Some(cost) = b.next_statue_cost() {
             if b.time > 15.0 && b.mana >= cost as f32 + 25.0 {
@@ -34,28 +36,97 @@ fn bot_act(b: &mut Battle) {
             }
         }
     }
-    let affordable: Vec<UnitId> = b
-        .cfg
-        .loadout
-        .iter()
-        .copied()
-        .filter(|id| b.card_affordable(*id))
-        .collect();
-    if affordable.is_empty() {
+    if b.outcome().is_some() {
         return;
     }
-    // Keep a cheap front line of at least five bodies alive, and bank surplus mana
-    // for a heavy push: cheap units hold the lane, heavies break it.
     let cap = b.mana_cap();
-    let frontline = b.alive_count(Team::Player);
-    let pick = if b.mana >= cap * 0.70 {
-        *affordable.iter().max_by_key(|id| def(**id).mana_cost).unwrap()
-    } else if frontline < 5 {
-        *affordable.iter().min_by_key(|id| def(**id).mana_cost).unwrap()
-    } else {
-        return;
-    };
-    b.try_spawn(pick);
+    for id in bot_wishlist(b) {
+        if !b.cfg.loadout.contains(&id) {
+            continue;
+        }
+        let idx = id.index();
+        if b.global_lock > 0.0 || b.cooldowns[idx] > 0.0 {
+            continue;
+        }
+        if b.card_affordable(id) {
+            if b.try_spawn(id) {
+                return;
+            }
+        }
+        let cost = def(id).mana_cost as f32;
+        // Bank for the card we actually want instead of dumping mana into the next
+        // best thing - unless that card can never fit in the mana bar.
+        if cost <= cap {
+            return;
+        }
+    }
+}
+
+/// Deployment wishlist, best first.
+fn bot_wishlist(b: &Battle) -> Vec<UnitId> {
+    let mut clump = 0usize;
+    let mut wall = 0usize;
+    let mut raiders = 0usize;
+    let mut ranged = 0usize;
+    let mut foes = 0usize;
+    for u in b.units.iter().filter(|u| u.team == Team::Enemy && !u.dead) {
+        foes += 1;
+        if u.max_hp <= 100.0 {
+            clump += 1;
+        }
+        if u.max_hp >= 200.0 {
+            wall += 1;
+        }
+        if u.raider {
+            raiders += 1;
+        }
+        if u.range >= 90.0 {
+            ranged += 1;
+        }
+    }
+    let mut order: Vec<UnitId> = Vec::new();
+    // 1. Answer the board in front of us.
+    if clump >= 3 || raiders >= 2 || foes >= 5 {
+        order.push(UnitId::Wizard);
+        order.push(UnitId::Cannon);
+    }
+    if wall >= 1 {
+        order.push(UnitId::Gunner);
+        order.push(UnitId::Goblin);
+    }
+    if ranged >= 2 {
+        order.push(UnitId::Ninja);
+        order.push(UnitId::Angel);
+    }
+    // 2. One tank in front, or two warriors as a budget screen.
+    let golem_alive = b.alive_of(Team::Player, UnitId::Golem);
+    if golem_alive == 0 {
+        order.push(UnitId::Golem);
+        if b.alive_of(Team::Player, UnitId::Warrior) < 2 {
+            order.push(UnitId::Warrior);
+        }
+    }
+    // 3. Damage behind the front. (No Warrior here: cheap chaff is only a screen when
+    // the front is thin or the mana bar is about to overflow - otherwise the bot would
+    // spend every 10 mana on chaff instead of saving for real cards.)
+    order.extend([
+        UnitId::Gunner,
+        UnitId::Wizard,
+        UnitId::Cannon,
+        UnitId::Ninja,
+        UnitId::Angel,
+        UnitId::Goblin,
+    ]);
+    if b.alive_of(Team::Player, UnitId::Warrior) < 2 {
+        order.push(UnitId::Warrior);
+    }
+    // 4. Sitting on a full bar: dump into the cheapest thing we have.
+    if b.mana >= b.mana_cap() * 0.9 {
+        let mut cheap = b.cfg.loadout.clone();
+        cheap.sort_by_key(|id| def(*id).mana_cost);
+        order.extend(cheap);
+    }
+    order
 }
 
 pub fn play_battle(cfg: &BattleConfig, seed: u64) -> PlayResult {
@@ -64,7 +135,7 @@ pub fn play_battle(cfg: &BattleConfig, seed: u64) -> PlayResult {
     let mut b = Battle::new(c);
     let max_seconds = 900.0;
     while b.outcome().is_none() && b.time < max_seconds {
-        bot_act(&mut b);
+        bot_step(&mut b);
         b.step(MAX_STEP);
         if b.events.len() > 4096 {
             b.events.clear();
@@ -87,13 +158,13 @@ pub fn play_battle(cfg: &BattleConfig, seed: u64) -> PlayResult {
 /// A sensible player roster: cheap anchors first, then the strongest power cards.
 const BOT_PREFERENCE: [UnitId; 8] = [
     UnitId::Warrior,
-    UnitId::Ninja,
-    UnitId::Wizard,
-    UnitId::Angel,
-    UnitId::Cannon,
-    UnitId::Goblin,
     UnitId::Gunner,
+    UnitId::Wizard,
+    UnitId::Cannon,
+    UnitId::Ninja,
     UnitId::Golem,
+    UnitId::Angel,
+    UnitId::Goblin,
 ];
 
 /// Roster the bot takes into battle: first six unlocked in `BOT_PREFERENCE` order.

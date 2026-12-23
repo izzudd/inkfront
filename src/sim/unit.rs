@@ -22,6 +22,8 @@ pub struct Unit {
     pub tower_mult: f32,
     pub attack: AttackKind,
     pub flying: bool,
+    /// Dives past tanks toward ranged enemies (Ninja, Angel).
+    pub raider: bool,
     pub atk_cd: f32,
     pub swing: f32,
     pub hit_flash: f32,

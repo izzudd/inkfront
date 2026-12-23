@@ -181,7 +181,7 @@ pub fn castle_hp(level: u8) -> f32 {
 
 // ---------------------------------------------------------------- bow
 
-pub const BOW_BASE_DAMAGE: f32 = 20.0;
+pub const BOW_BASE_DAMAGE: f32 = 24.0;
 pub const BOW_BASE_INTERVAL: f32 = 0.80;
 pub const BOW_BASE_RANGE: f32 = 520.0;
 pub const BOW_TOWER_BONUS_MULT: f32 = 1.5;

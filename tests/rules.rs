@@ -51,8 +51,8 @@ fn unit_levels_raise_hp() {
     let mut b10 = Battle::new(cfg_with(vec![UnitId::Warrior], &[(UnitId::Warrior, 10)]));
     assert!(b10.try_spawn(UnitId::Warrior));
     let hp10 = b10.units[0].max_hp;
-    // 1.72 level scale * 1.20 tier 3 hp
-    assert!((hp10 / hp1 - 1.72 * 1.20).abs() < 0.01, "hp1={} hp10={}", hp1, hp10);
+    // 1.72 level scale * 1.15 tier 3 hp
+    assert!((hp10 / hp1 - 1.72 * 1.15).abs() < 0.01, "hp1={} hp10={}", hp1, hp10);
 }
 
 #[test]

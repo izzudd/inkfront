@@ -95,3 +95,18 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done & verified
 - [x] `dist/inkfront-1.0.2.apk` (versionCode 3) rebuilt from the same source; desktop build unchanged
 - [ ] web audio still silent until the first click/keypress (browser autoplay policy; the loader
       resumes the AudioContext on the first gesture)
+## P10 — Strategy rebalance (1.0.3)
+- [x] Bot-vs-bot duel harness (`src/sim/duel.rs`): 8 single-class spam tactics + 5 compositions,
+      symmetric arena (same mana/costs/cooldowns/levels, no bow, 1200 hp towers), mirrored matrix,
+      replicator-equilibrium entropy metric
+- [x] Hyperparameter search (`examples/tune.rs`): (1+4) evolution strategy over per-unit hp/damage
+      multipliers (thread-local overrides, 4 threads); research notes in spec.md §14.1
+- [x] New rule: raiders (Ninja, Angel) dive past tanks toward ranged enemies
+- [x] Unit stats + tier forms rebuilt (roles: chaff, raider, ranged chip, siege area, caster,
+      premium raider, wall, elite bruiser); Goblin loses splash at all tiers; Ninja tier range
+      escalation removed
+- [x] Enemy AI counter-picks from stage 20; ladder scaling softened; roster unlock schedule and gem
+      costs aligned with the new curve; bow base damage 20 -> 24
+- [x] ReferenceBot plays a role-based policy (counters, tank + damage behind, banking, statue)
+- [x] tests/balance.rs: matrix targets at levels 1/5/10 + campaign bands (all green, 51 tests total)
+- [x] Campaign after: 25/25 at 6 attempts (avg 1.55); 40/40 at 8 attempts (avg 1.32); maxed wall 70

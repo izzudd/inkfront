@@ -50,7 +50,7 @@ pub fn tempo(stage: u32) -> Tempo {
 }
 
 /// Stage at which each class joins the enemy roster (index = UnitId index).
-pub const ROSTER_UNLOCK: [u32; 8] = [1, 3, 6, 9, 13, 18, 24, 30];
+pub const ROSTER_UNLOCK: [u32; 8] = [1, 3, 6, 10, 14, 19, 26, 32];
 
 /// Seconds into a battle when the Color Tribe's frenzy begins. From then on their
 /// damage ramps up, so a stalled battle resolves itself instead of stalling forever.
@@ -58,23 +58,23 @@ pub const FRENZY_START: f32 = 150.0;
 pub const FRENZY_RAMP_PER_SEC: f32 = 0.004; // +0.4% damage per second after FRENZY_START
 
 pub fn enemy_hp_mult(stage: u32) -> f32 {
-    1.0 + 0.043 * (stage.max(1) - 1) as f32
+    1.0 + 0.033 * (stage.max(1) - 1) as f32
 }
 
 pub fn enemy_dmg_mult(stage: u32) -> f32 {
-    1.0 + 0.039 * (stage.max(1) - 1) as f32
+    1.0 + 0.028 * (stage.max(1) - 1) as f32
 }
 
 pub fn enemy_tower_hp(stage: u32) -> f32 {
-    4800.0 * (1.0 + 0.105 * (stage.max(1) - 1) as f32)
+    4800.0 * (1.0 + 0.092 * (stage.max(1) - 1) as f32)
 }
 
 pub fn enemy_mana_cap(stage: u32) -> f32 {
-    120.0 + 3.0 * (stage.max(1) - 1) as f32
+    120.0 + 2.2 * (stage.max(1) - 1) as f32
 }
 
 pub fn enemy_mana_regen(stage: u32) -> f32 {
-    6.0 + 0.135 * (stage.max(1) - 1) as f32
+    6.0 + 0.092 * (stage.max(1) - 1) as f32
 }
 
 pub fn enemy_max_alive(stage: u32) -> usize {
@@ -101,7 +101,7 @@ pub fn replay_gold(stage: u32, gold_mult: f32) -> u32 {
 
 /// Gems for the first clear of a stage, including the every-10th-stage milestone.
 pub fn gems_first_clear(stage: u32) -> u32 {
-    let base = (1 + stage / 5).min(8);
+    let base = (1 + stage / 4).min(8);
     let milestone = if stage % 10 == 0 { 5 } else { 0 };
     base + milestone
 }

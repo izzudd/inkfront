@@ -108,7 +108,7 @@ pub fn draw_title(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
 
     let best = if app.profile.cleared_max == 0 { "NO STAGE CLEARED YET".to_string() } else { format!("BEST  STAGE {}", app.profile.cleared_max) };
     label(&best, W - 44.0, 62.0, 26.0, INK, Align::Right, false);
-    label("v1.0.2  |  no ads, no purchases, no pay-to-win", W - 44.0, H - 26.0, 18.0, INK_SOFT, Align::Right, false);
+    label("v1.0.3  |  no ads, no purchases, no pay-to-win", W - 44.0, H - 26.0, 18.0, INK_SOFT, Align::Right, false);
     label("A fan tribute to Cartoon Wars (2010)", 44.0, H - 26.0, 18.0, INK_SOFT, Align::Left, false);
     toast_view(app);
 }

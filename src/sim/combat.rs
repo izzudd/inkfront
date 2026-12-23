@@ -19,6 +19,20 @@ impl Battle {
             let speed = self.units[i].speed;
             let ready = self.units[i].atk_cd <= 0.0;
 
+            // Raiders ignore the front line: if a ranged enemy is within reach they run
+            // (or keep hitting) it even while melee units are chewing on them.
+            if let Some((tx, tid)) = self.raider_chase(i, range) {
+                self.units[i].target = Some(tid);
+                self.units[i].tower_target = false;
+                let gap = (tx - x).abs() - range * 0.85;
+                if gap > 0.0 {
+                    let step = (speed * dt).min(gap);
+                    self.units[i].x = (x + (tx - x).signum() * step).clamp(PLAYER_FRONT, ENEMY_FRONT);
+                } else if ready {
+                    self.perform_attack(i, Some(tid), false);
+                }
+                continue;
+            }
             let target = self.nearest_enemy(i, range);
             if let Some(tid) = target {
                 self.units[i].target = Some(tid);
@@ -43,6 +57,28 @@ impl Battle {
                 }
             }
         }
+    }
+
+    /// Raiders (Ninja, Angel) skip past the front line to reach enemy ranged units within
+    /// a look-ahead distance. Returns the target's x and id.
+    fn raider_chase(&self, i: usize, range: f32) -> Option<(f32, u32)> {
+        let me = &self.units[i];
+        if !me.raider {
+            return None;
+        }
+        let opp = me.team.opponent();
+        let reach = range + RAIDER_DIVE_REACH;
+        let mut best: Option<(f32, u32, f32)> = None;
+        for u in self.units.iter() {
+            if u.team != opp || u.dead || u.range < 90.0 {
+                continue;
+            }
+            let d = (u.x - me.x).abs();
+            if d <= reach && best.map_or(true, |(bd, _, _)| d < bd) {
+                best = Some((d, u.id, u.x));
+            }
+        }
+        best.map(|(_, id, x)| (x, id))
     }
 
     /// Nearest living opponent within `range` on the lane axis.

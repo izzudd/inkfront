@@ -5,6 +5,7 @@ use rand::Rng;
 use crate::data::stages::Tempo;
 use crate::data::units::{def, UnitId};
 
+use super::types::Team;
 use super::Battle;
 
 #[derive(Clone, Debug, Default)]
@@ -127,6 +128,56 @@ impl EnemyAI {
             }
         };
         let _ = secondary;
+        // Every other decision, consider a direct answer to the player's board: area
+        // damage against cheap clumps, raiders against a ranged backline, single-target
+        // damage against walls. This is what punishes spamming one class.
+        if self.think_count % 2 == 0 && b.stage >= 20 {
+            if let Some(c) = self.counter_pick(b, &pool) {
+                if b.rng.gen::<f32>() < 0.4 {
+                    return Some(c);
+                }
+            }
+        }
         Some(pick)
+    }
+
+    fn counter_pick(&self, b: &Battle, pool: &[UnitId]) -> Option<UnitId> {
+        let mut cheap = 0usize;
+        let mut ranged = 0usize;
+        let mut wall = 0usize;
+        for u in b.units.iter().filter(|u| u.team == Team::Player && !u.dead) {
+            if u.max_hp <= 100.0 {
+                cheap += 1;
+            }
+            if u.range >= 90.0 {
+                ranged += 1;
+            }
+            if u.max_hp >= 200.0 {
+                wall += 1;
+            }
+        }
+        let mut best: Option<(f32, UnitId)> = None;
+        for id in pool.iter() {
+            let d = def(*id);
+            let dps = d.dmg / d.atk_interval;
+            let dps_per_mana = dps / d.mana_cost as f32;
+            let mut score = 0.0f32;
+            if d.splash > 0.0 && cheap >= 3 {
+                score += 1.0 + 0.1 * cheap as f32;
+            }
+            if d.raider && ranged >= 2 {
+                score += 1.2;
+            }
+            if dps_per_mana > 0.85 && d.splash == 0.0 && wall >= 1 {
+                score += 1.0;
+            }
+            if d.hp >= 250.0 && cheap >= 4 && ranged <= 1 {
+                score += 0.6;
+            }
+            if score > 0.0 && best.map_or(true, |(bs, _)| score > bs) {
+                best = Some((score, *id));
+            }
+        }
+        best.map(|(_, id)| id)
     }
 }

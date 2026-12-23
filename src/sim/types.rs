@@ -2,11 +2,13 @@
 
 pub const VIEW_W: f32 = 1280.0;
 pub const VIEW_H: f32 = 720.0;
+/// Full scrollable battlefield width (Cartoon Wars style).
+pub const WORLD_W: f32 = 2048.0;
 
 /// Logical layout in sim space. y is "height above ground"; the renderer maps it.
 pub const GROUND_Y: f32 = 512.0; // screen y of the lane ground line
 pub const PLAYER_TOWER_X: f32 = 96.0;
-pub const ENEMY_TOWER_X: f32 = 1184.0;
+pub const ENEMY_TOWER_X: f32 = WORLD_W - 96.0;
 pub const TOWER_HALF_W: f32 = 44.0;
 pub const PLAYER_FRONT: f32 = PLAYER_TOWER_X + TOWER_HALF_W;
 pub const ENEMY_FRONT: f32 = ENEMY_TOWER_X - TOWER_HALF_W;
@@ -20,7 +22,7 @@ pub const RAIDER_DIVE_REACH: f32 = 190.0;
 pub const TRICKLE_GOLD_PER_SEC: f32 = 0.5;
 pub const BOW_X: f32 = 146.0;
 pub const BOW_H: f32 = 196.0;
-pub const BOW_ARROW_SPEED: f32 = 620.0;
+pub const BOW_ARROW_SPEED: f32 = 760.0;
 pub const BOW_GRAVITY: f32 = 520.0;
 /// Screen height above the ground lane for flying units.
 pub const FLY_ALTITUDE: f32 = 80.0;
@@ -76,6 +78,10 @@ pub enum SimEvent {
     FlaskImpact { x: f32, h: f32, splash: f32 },
     MeleeSlash { x: f32, lane: u8, altitude: f32, dir: f32, heavy: bool },
     MuzzleFlash { x: f32, h: f32, dir: f32 },
+    Miss { x: f32, lane: u8, altitude: f32 },
+    Crit { x: f32, lane: u8, altitude: f32, amount: f32 },
+    Heal { x: f32, lane: u8, altitude: f32, amount: f32 },
+    ManaGain { x: f32, lane: u8, amount: u32 },
     StatueUpgraded { level: u8 },
     FrenzyStarted,
     Outcome(Outcome),

@@ -80,14 +80,73 @@ pub fn draw_hud(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>) {
     // ---------- bow panel
     draw_bow_panel(sess, ui, actions, t);
 
+    // ---------- Cartoon-Wars minimap / camera scroll bar
+    draw_minimap(sess, ui, actions);
+
     // ---------- frenzy countdown warning
     let enemy_left = (crate::data::stages::FRENZY_START - t).max(0.0);
     if b.frenzy > 1.0 {
         let s = format!("ENRAGED  x{:.2}", b.frenzy);
-        label(&s, 640.0, 108.0, 26.0, C_RED_DARK, Align::Center, true);
+        label(&s, 640.0, 134.0, 24.0, C_RED_DARK, Align::Center, true);
     } else if enemy_left < 20.0 && b.outcome().is_none() {
         let s = format!("Color Tribe frenzy in {:.0}s", enemy_left);
-        label(&s, 640.0, 108.0, 22.0, C_RED_DARK, Align::Center, true);
+        label(&s, 640.0, 134.0, 20.0, C_RED_DARK, Align::Center, true);
+    }
+}
+
+fn draw_minimap(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>) {
+    let b = &sess.battle;
+    let world_w = crate::sim::WORLD_W;
+    let view_w = crate::sim::VIEW_W;
+    let r = Rect::new(430.0, 78.0, 420.0, 28.0);
+    // Paper backing
+    ink_box(r, with_alpha(PAPER_CARD, 0.90), INK, 2.2, 60);
+    // Ground line inside minimap
+    draw_line(r.x + 6.0, r.bottom() - 7.0, r.right() - 6.0, r.bottom() - 7.0, 1.4, with_alpha(INK_SOFT, 0.6));
+    // Tower markers
+    let px = r.x + (crate::sim::PLAYER_TOWER_X / world_w) * r.w;
+    let ex = r.x + (crate::sim::ENEMY_TOWER_X / world_w) * r.w;
+    draw_rectangle(px - 3.0, r.y + 6.0, 6.0, 15.0, C_GREEN);
+    draw_rectangle(ex - 3.0, r.y + 6.0, 6.0, 15.0, C_RED);
+    // Unit dots
+    for u in b.units.iter() {
+        if u.dead {
+            continue;
+        }
+        let ux = r.x + (u.x / world_w).clamp(0.0, 1.0) * r.w;
+        let uy = if u.flying { r.y + 9.0 } else { r.bottom() - 9.0 };
+        let col = if u.team == Team::Player { INK } else { C_RED };
+        draw_circle(ux, uy, 2.2, col);
+    }
+    // Current camera viewport box
+    let vw = (view_w / world_w) * r.w;
+    let vx = r.x + (sess.cam_x / world_w) * r.w;
+    draw_rectangle(vx, r.y + 1.0, vw, r.h - 2.0, Color::new(0.2, 0.45, 0.85, 0.14));
+    draw_rectangle_lines(vx, r.y + 1.0, vw, r.h - 2.0, 2.2, C_BLUE);
+
+    // Click or drag minimap to pan camera
+    if ui.hover(r) && ui.down {
+        let frac = ((ui.mx - r.x) / r.w).clamp(0.0, 1.0);
+        actions.push(Action::ScrollTo(frac * world_w - view_w * 0.5));
+    }
+
+    // Left / right edge scroll arrows when scrollable
+    let max_cam = world_w - view_w;
+    if sess.cam_x > 4.0 {
+        let lr = Rect::new(14.0, 320.0, 36.0, 56.0);
+        ink_box(lr, with_alpha(PAPER_CARD, if ui.hover(lr) { 0.92 } else { 0.55 }), INK, 2.0, 61);
+        label_mid("<", lr.center().0, lr.center().1, 26.0, INK);
+        if ui.hover(lr) && ui.down {
+            actions.push(Action::ScrollTo(sess.cam_x - 16.0));
+        }
+    }
+    if sess.cam_x < max_cam - 4.0 {
+        let rr = Rect::new(W - 50.0, 320.0, 36.0, 56.0);
+        ink_box(rr, with_alpha(PAPER_CARD, if ui.hover(rr) { 0.92 } else { 0.55 }), INK, 2.0, 62);
+        label_mid(">", rr.center().0, rr.center().1, 26.0, INK);
+        if ui.hover(rr) && ui.down {
+            actions.push(Action::ScrollTo(sess.cam_x + 16.0));
+        }
     }
 }
 

@@ -143,6 +143,9 @@ fn setup_shot(app: &mut App, name: &str) {
             p.sanitize();
             app.profile = p;
             app.start_battle(34);
+            if let Some(sess) = app.battle.as_mut() {
+                sess.set_cam_x((inkfront::sim::WORLD_W - inkfront::sim::VIEW_W) * 0.5);
+            }
             let secs = if name == "clash_late" { 33.0 } else { 17.0 };
             let mut t = 0.0;
             while t < secs {
@@ -205,6 +208,35 @@ async fn main() {
             println!("screenshot {path}");
         }
 
+        if let Some(sess) = app.battle.as_mut() {
+            // Arrow keys / A & D pan the battlefield camera smoothly.
+            let pan_speed = 680.0 * dt;
+            if is_key_down(KeyCode::Left) || is_key_down(KeyCode::A) {
+                sess.set_cam_x(sess.cam_x - pan_speed);
+            }
+            if is_key_down(KeyCode::Right) || is_key_down(KeyCode::D) {
+                sess.set_cam_x(sess.cam_x + pan_speed);
+            }
+            // Mouse wheel scrolls horizontally.
+            let (_, wy) = mouse_wheel();
+            if wy.abs() > 0.01 {
+                sess.set_cam_x(sess.cam_x - wy * 52.0);
+            }
+            // Drag on the battlefield canvas (between HUD top & bottom) to scroll.
+            let in_arena = ui.my > 140.0 && ui.my < 590.0;
+            if ui.pressed && in_arena && !sess.dragging_slider && !sess.show_pause_menu && sess.result.is_none() {
+                sess.dragging_cam = true;
+                sess.drag_anchor_x = ui.mx;
+                sess.drag_cam_start = sess.cam_x;
+            }
+            if sess.dragging_cam {
+                if ui.down {
+                    sess.set_cam_x(sess.drag_cam_start - (ui.mx - sess.drag_anchor_x));
+                } else {
+                    sess.dragging_cam = false;
+                }
+            }
+        }
         if shot.is_none() || animate || frame < 3 {
             app.update(dt, &ui);
         }

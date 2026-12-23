@@ -187,7 +187,7 @@ impl Battle {
                 }
                 continue;
             }
-            if a.h <= 0.0 || a.x > 1280.0 || a.x < BOW_X - 30.0 || a.age > 6.0 {
+            if a.h <= 0.0 || a.x > WORLD_W || a.x < BOW_X - 30.0 || a.age > 6.0 {
                 a.dead = true;
             }
         }

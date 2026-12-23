@@ -137,6 +137,20 @@ pub struct UnitDef {
     pub effect: Effect,
     /// How many enemies a projectile (scythe) can cut through.
     pub pierce: u32,
+    /// Flat damage reduction per hit (bypassed by armor_pierce / Burn).
+    pub armor: f32,
+    /// Fraction damage reduction 0..0.6 (bypassed by armor_pierce / Burn).
+    pub defense: f32,
+    /// Chance 0..0.5 to dodge incoming non-true-strike attacks.
+    pub evasion: f32,
+    /// Base critical hit chance 0..1.
+    pub crit_chance: f32,
+    /// Ignores enemy armor and defense.
+    pub armor_pierce: bool,
+    /// Ignores enemy evasion (never misses).
+    pub true_strike: bool,
+    /// HP restored to an injured ally (or self) when attacking.
+    pub heal_amt: f32,
 }
 
 pub struct TierDef {
@@ -156,6 +170,13 @@ pub struct TierDef {
     pub can_hit_ground: Option<bool>,
     pub effect: Option<Effect>,
     pub pierce: Option<u32>,
+    pub armor: Option<f32>,
+    pub defense: Option<f32>,
+    pub evasion: Option<f32>,
+    pub crit_chance: Option<f32>,
+    pub armor_pierce: Option<bool>,
+    pub true_strike: Option<bool>,
+    pub heal_amt: Option<f32>,
 }
 
 const T1: TierDef = TierDef {
@@ -174,6 +195,13 @@ const T1: TierDef = TierDef {
     can_hit_ground: None,
     effect: None,
     pierce: None,
+    armor: None,
+    defense: None,
+    evasion: None,
+    crit_chance: None,
+    armor_pierce: None,
+    true_strike: None,
+    heal_amt: None,
 };
 
 static DEFS: [UnitDef; UNIT_COUNT] = [
@@ -202,6 +230,13 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         raider: false,
         effect: Effect::None,
         pierce: 0,
+        armor: 0.5,
+        defense: 0.0,
+        evasion: 0.0,
+        crit_chance: 0.08,
+        armor_pierce: false,
+        true_strike: false,
+        heal_amt: 0.0,
     },
     UnitDef {
         id: UnitId::Ninja,
@@ -224,10 +259,17 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         ascend_gems: 1,
         gold_weight: 1.26,
         color: [0.40, 0.25, 0.80],
-        blurb: "Fast melee raider. Dives past tanks at siege and ranged lines; blades burn.",
+        blurb: "Fast melee raider. High dodge and crit vs ranged; blades burn.",
         raider: true,
         effect: Effect::Burn { dps: 1.5, secs: 2.0 },
         pierce: 0,
+        armor: 0.0,
+        defense: 0.0,
+        evasion: 0.20,
+        crit_chance: 0.14,
+        armor_pierce: false,
+        true_strike: false,
+        heal_amt: 0.0,
     },
     UnitDef {
         id: UnitId::Gunner,
@@ -250,10 +292,17 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         ascend_gems: 2,
         gold_weight: 1.55,
         color: [0.16, 0.62, 0.66],
-        blurb: "Anti-air marksman. Shreds fliers and backlines from safety, fragile up close.",
+        blurb: "Anti-air marksman. Never misses and crits fliers; fragile up close.",
         raider: false,
         effect: Effect::None,
         pierce: 0,
+        armor: 0.0,
+        defense: 0.0,
+        evasion: 0.0,
+        crit_chance: 0.12,
+        armor_pierce: false,
+        true_strike: true,
+        heal_amt: 0.0,
     },
     UnitDef {
         id: UnitId::Cannon,
@@ -276,10 +325,17 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         ascend_gems: 3,
         gold_weight: 1.90,
         color: [0.93, 0.55, 0.13],
-        blurb: "Ground siege gun. Massive range and splash, but misses fliers and close foes.",
+        blurb: "Armored ground siege. Crits armored foes; misses fliers and close units.",
         raider: false,
         effect: Effect::None,
         pierce: 0,
+        armor: 2.0,
+        defense: 0.12,
+        evasion: 0.0,
+        crit_chance: 0.08,
+        armor_pierce: false,
+        true_strike: false,
+        heal_amt: 0.0,
     },
     UnitDef {
         id: UnitId::Wizard,
@@ -302,10 +358,17 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         ascend_gems: 5,
         gold_weight: 2.28,
         color: [0.55, 0.20, 0.62],
-        blurb: "Area caster. Hits air and ground; wind shoves fliers 2x, Archwizard flies.",
+        blurb: "Area caster. Magic bypasses armor and dodge; Archwizard flies.",
         raider: false,
         effect: Effect::Chill { pct: 0.30, secs: 1.5 },
         pierce: 0,
+        armor: 0.0,
+        defense: 0.0,
+        evasion: 0.0,
+        crit_chance: 0.05,
+        armor_pierce: true,
+        true_strike: true,
+        heal_amt: 0.0,
     },
     UnitDef {
         id: UnitId::Angel,
@@ -328,10 +391,17 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         ascend_gems: 7,
         gold_weight: 2.61,
         color: [0.90, 0.35, 0.55],
-        blurb: "Flying skirmisher. Ignored by ground melee; piercing scythes cut ranks.",
+        blurb: "Flying skirmisher. Armor-piercing scythes; White/Sky Angels heal allies.",
         raider: true,
         effect: Effect::None,
         pierce: 2,
+        armor: 0.0,
+        defense: 0.0,
+        evasion: 0.15,
+        crit_chance: 0.12,
+        armor_pierce: true,
+        true_strike: false,
+        heal_amt: 0.0,
     },
     UnitDef {
         id: UnitId::Golem,
@@ -354,10 +424,17 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         ascend_gems: 10,
         gold_weight: 2.90,
         color: [0.45, 0.55, 0.30],
-        blurb: "Walking wall. Eats a dozen hits on the ground; Colossus slams and shoves.",
+        blurb: "Heavy armored wall. Shrugs off chips; weak to magic and acid.",
         raider: false,
         effect: Effect::None,
         pierce: 0,
+        armor: 5.0,
+        defense: 0.20,
+        evasion: 0.0,
+        crit_chance: 0.05,
+        armor_pierce: false,
+        true_strike: false,
+        heal_amt: 0.0,
     },
     UnitDef {
         id: UnitId::Goblin,
@@ -380,10 +457,17 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         ascend_gems: 13,
         gold_weight: 3.16,
         color: [0.30, 0.68, 0.28],
-        blurb: "Short-range bruiser. Hurls burning acid flasks up close; melts clumps.",
+        blurb: "Acid bruiser. Armor-melting flasks burn clumps up close.",
         raider: false,
         effect: Effect::Burn { dps: 3.0, secs: 2.0 },
         pierce: 0,
+        armor: 1.5,
+        defense: 0.10,
+        evasion: 0.08,
+        crit_chance: 0.14,
+        armor_pierce: true,
+        true_strike: false,
+        heal_amt: 0.0,
     },
 ];
 
@@ -407,6 +491,9 @@ static WARRIOR_TIERS: [TierDef; 3] = [
         range: Some(36.0),
         atk_interval: Some(0.85),
         splash: Some(24.0),
+        armor: Some(4.0),
+        defense: Some(0.18),
+        heal_amt: Some(4.0),
         ..T1
     },
 ];
@@ -507,6 +594,8 @@ static ANGEL_TIERS: [TierDef; 3] = [
         speed_mult: 0.95,
         range: Some(105.0),
         pierce: Some(3),
+        evasion: Some(0.18),
+        heal_amt: Some(14.0),
         ..T1
     },
     TierDef {
@@ -516,6 +605,8 @@ static ANGEL_TIERS: [TierDef; 3] = [
         speed_mult: 1.08,
         range: Some(115.0),
         pierce: Some(3),
+        evasion: Some(0.22),
+        heal_amt: Some(22.0),
         effect: Some(Effect::Chill { pct: 0.30, secs: 1.5 }),
         ..T1
     },
@@ -618,6 +709,13 @@ pub struct Stats {
     pub raider: bool,
     pub effect: Effect,
     pub pierce: u32,
+    pub armor: f32,
+    pub defense: f32,
+    pub evasion: f32,
+    pub crit_chance: f32,
+    pub armor_pierce: bool,
+    pub true_strike: bool,
+    pub heal_amt: f32,
 }
 
 // ---------------------------------------------------------------- tuning overrides
@@ -675,6 +773,13 @@ pub fn stats_at(id: UnitId, level: u8, hp_mult: f32, dmg_mult: f32) -> Stats {
         raider: d.raider,
         effect: t.effect.unwrap_or(d.effect),
         pierce: t.pierce.unwrap_or(d.pierce),
+        armor: t.armor.unwrap_or(d.armor),
+        defense: t.defense.unwrap_or(d.defense),
+        evasion: t.evasion.unwrap_or(d.evasion),
+        crit_chance: t.crit_chance.unwrap_or(d.crit_chance),
+        armor_pierce: t.armor_pierce.unwrap_or(d.armor_pierce),
+        true_strike: t.true_strike.unwrap_or(d.true_strike),
+        heal_amt: t.heal_amt.unwrap_or(d.heal_amt),
     }
 }
 
@@ -713,6 +818,11 @@ pub fn gold_to_level(id: UnitId, from: u8, to: u8) -> u32 {
         l += 1;
     }
     total
+}
+
+/// Mana refunded when an enemy unit of this class is killed.
+pub fn mana_value(id: UnitId) -> u32 {
+    ((def(id).mana_cost as f32) * 0.25).round().max(2.0) as u32
 }
 
 /// Gold dropped by an enemy unit of this class on this stage.

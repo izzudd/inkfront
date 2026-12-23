@@ -20,13 +20,16 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
     let b = &sess.battle;
     let t = b.time;
     let shake = if shake_enabled { sess.fx.shake } else { 0.0 };
-    let off = vec2((t * 91.0).sin() * shake, (t * 73.0).cos() * shake * 0.8);
+    let off = vec2((t * 91.0).sin() * shake - sess.cam_x, (t * 73.0).cos() * shake * 0.8);
+    let cam_x = sess.cam_x;
+    let world_w = crate::sim::WORLD_W;
 
     paper_page();
 
-    // ---- drifting pencil-sketched clouds (outlined silhouette, clean paper interior)
-    for i in 0..5 {
-        let cx = ((t * (6.0 + (i % 3) as f32 * 3.0) + i as f32 * 270.0) % (W + 180.0)) - 90.0;
+    // ---- drifting pencil-sketched clouds (subtle parallax)
+    for i in 0..7 {
+        let base_x = (t * (6.0 + (i % 3) as f32 * 3.0) + i as f32 * 250.0) % (world_w + 180.0);
+        let cx = base_x - 90.0 - cam_x * 0.35;
         let cy = 128.0 + (i % 3) as f32 * 44.0 + jit(i * 19, 8.0);
         let col = with_alpha(INK_FAINT, 0.34);
         let puff_fill = with_alpha(PAPER_CARD, 0.85);
@@ -40,17 +43,21 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
         draw_line(cx - 22.0, cy + 16.5, cx + 22.0, cy + 16.5, 1.4, col);
     }
 
-    // ---- ground
-    draw_rectangle(40.0, GROUND_Y + 16.0, W - 80.0, 64.0, Color::new(0.80, 0.86, 0.68, 0.55));
-    draw_line(40.0, GROUND_Y + 16.0, W - 40.0, GROUND_Y + 16.0, 3.2, INK);
-    for i in 0..40 {
-        let x = 52.0 + i as f32 * 30.0 + jit(i * 7 + 3, 6.0);
+    // ---- ground (spans the full scrollable battlefield)
+    draw_rectangle(off.x, GROUND_Y + 16.0, world_w, 64.0, Color::new(0.80, 0.86, 0.68, 0.55));
+    draw_line(off.x, GROUND_Y + 16.0, off.x + world_w, GROUND_Y + 16.0, 3.2, INK);
+    let blades = (world_w / 30.0) as u32;
+    for i in 0..blades {
+        let x = 24.0 + i as f32 * 30.0 + jit(i * 7 + 3, 6.0) + off.x;
+        if x < -20.0 || x > W + 20.0 {
+            continue;
+        }
         let l = 6.0 + hash01(i * 13 + 5) * 7.0;
         draw_line(x, GROUND_Y + 40.0 + jit(i * 3, 5.0), x + l, GROUND_Y + 32.0, 2.0, Color::new(0.36, 0.50, 0.28, 0.8));
     }
-    // little doodle hills far behind
-    for i in 0..7 {
-        let hx = 120.0 + i as f32 * 175.0 + jit(i * 5 + 1, 20.0);
+    // little doodle hills far behind (parallax 0.5x)
+    for i in 0..12 {
+        let hx = 100.0 + i as f32 * 175.0 + jit(i * 5 + 1, 20.0) - cam_x * 0.5;
         ink_stroke(vec2(hx - 50.0, 96.0), vec2(hx, 70.0 + jit(i * 3, 10.0)), 1.6, with_alpha(INK_FAINT, 0.35), 300 + i as u32);
         ink_stroke(vec2(hx, 70.0 + jit(i * 3, 10.0)), vec2(hx + 50.0, 96.0), 1.6, with_alpha(INK_FAINT, 0.35), 320 + i as u32);
     }
@@ -318,49 +325,52 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
     // ---- bow on the player's tower
     draw_bow(sess, off, t);
 
-    // ---- particles
+    // ---- particles (world space)
     for p in sess.fx.particles.iter() {
+        let px = p.x + off.x;
+        let py = p.y + off.y;
         let a = (p.life / p.max_life).clamp(0.0, 1.0);
         let col = Color::new(p.color[0], p.color[1], p.color[2], a);
         match p.kind {
             1 => {
                 // Velocity-aligned spark streak
-                draw_line(p.x, p.y, p.x - p.vx * 0.032, p.y - p.vy * 0.032, p.size * a.max(0.3), col);
+                draw_line(px, py, px - p.vx * 0.032, py - p.vy * 0.032, p.size * a.max(0.3), col);
             }
             2 => {
                 // Expanding inked shockwave ring
                 let rad = p.size * (1.35 - a * 0.8);
-                draw_circle(p.x, p.y, rad, Color::new(p.color[0], p.color[1], p.color[2], 0.20 * a));
-                draw_circle_lines(p.x, p.y, rad, 2.0, Color::new(INK.r, INK.g, INK.b, 0.45 * a));
+                draw_circle(px, py, rad, Color::new(p.color[0], p.color[1], p.color[2], 0.20 * a));
+                draw_circle_lines(px, py, rad, 2.0, Color::new(INK.r, INK.g, INK.b, 0.45 * a));
             }
             3 => {
                 // Comic smoke puff with thin ink rim
                 let rad = p.size * (0.7 + (1.0 - a) * 0.7);
-                draw_circle(p.x, p.y, rad, Color::new(p.color[0], p.color[1], p.color[2], 0.65 * a));
-                draw_circle_lines(p.x, p.y, rad, 1.4, Color::new(INK.r, INK.g, INK.b, 0.35 * a));
+                draw_circle(px, py, rad, Color::new(p.color[0], p.color[1], p.color[2], 0.65 * a));
+                draw_circle_lines(px, py, rad, 1.4, Color::new(INK.r, INK.g, INK.b, 0.35 * a));
             }
             4 => {
                 // Spinning brass shell casing
                 let ang = p.life * 22.0;
                 let dx = ang.cos() * p.size;
                 let dy = ang.sin() * p.size;
-                draw_line(p.x - dx, p.y - dy, p.x + dx, p.y + dy, 2.6, col);
+                draw_line(px - dx, py - dy, px + dx, py + dy, 2.6, col);
             }
             _ => {
-                draw_circle(p.x, p.y, p.size * (0.5 + a * 0.7), col);
+                draw_circle(px, py, p.size * (0.5 + a * 0.7), col);
             }
         }
     }
 
-    // ---- floating text
+    // ---- floating text (world space)
     for f in sess.fx.floats.iter() {
         let a = (f.life / f.max_life).clamp(0.0, 1.0);
         let w = text_w(&f.text, f.size);
-        let x = f.x - w * 0.5;
+        let x = f.x + off.x - w * 0.5;
+        let y = f.y + off.y;
         for (ox, oy) in [(-1.5, 0.0), (1.5, 0.0), (0.0, -1.5), (0.0, 1.5)] {
-            draw_text(&f.text, x + ox, f.y + oy, f.size, Color::new(1.0, 0.98, 0.92, 0.8 * a));
+            draw_text(&f.text, x + ox, y + oy, f.size, Color::new(1.0, 0.98, 0.92, 0.8 * a));
         }
-        draw_text(&f.text, x, f.y, f.size, Color::new(f.color[0], f.color[1], f.color[2], a));
+        draw_text(&f.text, x, y, f.size, Color::new(f.color[0], f.color[1], f.color[2], a));
     }
 
     // ---- banner (statue upgraded / frenzy)
@@ -514,14 +524,14 @@ fn draw_aim_guide(sess: &BattleSession) {
     let a = b.bow.angle_deg.to_radians();
     let vx = BOW_ARROW_SPEED * a.cos();
     let vh = BOW_ARROW_SPEED * a.sin();
-    let p0 = vec2(BOW_X, GROUND_Y - BOW_H);
+    let p0 = vec2(BOW_X - sess.cam_x, GROUND_Y - BOW_H);
     for i in 1..14 {
         let tt = i as f32 * 0.09;
         let x = p0.x + vx * tt;
         let h = (GROUND_Y - BOW_H) + vh * tt + 0.5 * BOW_GRAVITY * tt * tt;
         let y = GROUND_Y - (GROUND_Y - BOW_H + vh * tt - 0.5 * BOW_GRAVITY * tt * tt);
         let _ = h;
-        if y > GROUND_Y + 10.0 || x > W - 60.0 {
+        if y > GROUND_Y + 10.0 || x > W + 40.0 {
             break;
         }
         draw_circle(x, y, 2.4 - i as f32 * 0.08, with_alpha(INK, 0.45 - i as f32 * 0.02));

@@ -122,6 +122,11 @@ pub struct BattleSession {
     pub fx: BattleFx,
     pub result: Option<BattleResultView>,
     pub dragging_slider: bool,
+    /// Horizontal camera scroll offset in world pixels (`0 .. WORLD_W - VIEW_W`).
+    pub cam_x: f32,
+    pub dragging_cam: bool,
+    pub drag_anchor_x: f32,
+    pub drag_cam_start: f32,
     /// Time since the battle outcome was decided (before the result overlay).
     pub end_t: f32,
     pub settled: bool,
@@ -150,11 +155,20 @@ impl BattleSession {
             fx: BattleFx { frenzy_banner: -100.0, ..Default::default() },
             result: None,
             dragging_slider: false,
+            cam_x: 0.0,
+            dragging_cam: false,
+            drag_anchor_x: 0.0,
+            drag_cam_start: 0.0,
             end_t: 0.0,
             settled: false,
             show_pause_menu: false,
             retreat_requested: false,
         }
+    }
+
+    pub fn set_cam_x(&mut self, x: f32) {
+        let max_cam = (crate::sim::WORLD_W - crate::sim::VIEW_W).max(0.0);
+        self.cam_x = x.clamp(0.0, max_cam);
     }
 
     pub fn update(&mut self, dt: f32, profile: &mut Profile, audio: &mut Audio) {
@@ -227,7 +241,7 @@ impl BattleSession {
                         .iter()
                         .find(|u| u.kind == kind && u.team == team)
                         .map(|u| u.x)
-                        .unwrap_or(if team == Team::Player { 180.0 } else { 1100.0 });
+                        .unwrap_or(if team == Team::Player { 180.0 } else { crate::sim::ENEMY_FRONT - 40.0 });
                     self.spawn_puff(x, 30.0, col, 4);
                 }
                 SimEvent::Hit { x, lane, amount, heavy } => {
@@ -304,7 +318,7 @@ impl BattleSession {
                 SimEvent::TowerHit { team, amount, heavy } => {
                     audio.play(Sfx::Tower);
                     self.fx.shake = (self.fx.shake + if heavy { 7.0 } else { 2.2 }).min(16.0);
-                    let x = if team == Team::Player { 96.0 } else { 1184.0 };
+                    let x = if team == Team::Player { crate::sim::PLAYER_TOWER_X } else { crate::sim::ENEMY_TOWER_X };
                     for _ in 0..(if heavy { 6 } else { 3 }) {
                         self.fx.particles.push(Particle {
                             x: x + rand_range(-30.0, 30.0),
@@ -585,6 +599,86 @@ impl BattleSession {
                     self.fx.flash = 0.7;
                     self.fx.flash_color = [0.85, 0.2, 0.2];
                     self.fx.shake = 12.0;
+                }
+                SimEvent::Miss { x, lane, altitude } => {
+                    let y = lane_y(lane) - 52.0 - altitude;
+                    self.fx.floats.push(FloatText {
+                        x,
+                        y,
+                        vy: -38.0,
+                        life: 0.65,
+                        max_life: 0.65,
+                        text: "MISS".to_string(),
+                        color: [0.42, 0.42, 0.48],
+                        size: 16.0,
+                    });
+                }
+                SimEvent::Crit { x, lane, altitude, amount } => {
+                    let y = lane_y(lane) - 56.0 - altitude;
+                    self.fx.floats.push(FloatText {
+                        x,
+                        y,
+                        vy: -56.0,
+                        life: 0.85,
+                        max_life: 0.85,
+                        text: format!("CRIT -{}!", amount.round() as u32),
+                        color: [0.90, 0.36, 0.08],
+                        size: 22.0,
+                    });
+                    for _ in 0..5 {
+                        self.fx.particles.push(Particle {
+                            x,
+                            y: y + 20.0,
+                            vx: rand_range(-140.0, 140.0),
+                            vy: rand_range(-130.0, 40.0),
+                            life: 0.25,
+                            max_life: 0.25,
+                            size: 3.4,
+                            color: [1.0, 0.72, 0.16],
+                            gravity: 220.0,
+                            kind: 1,
+                        });
+                    }
+                }
+                SimEvent::Heal { x, lane, altitude, amount } => {
+                    let y = lane_y(lane) - 54.0 - altitude;
+                    self.fx.floats.push(FloatText {
+                        x,
+                        y,
+                        vy: -38.0,
+                        life: 0.75,
+                        max_life: 0.75,
+                        text: format!("+{}", amount.round() as u32),
+                        color: [0.16, 0.68, 0.28],
+                        size: 19.0,
+                    });
+                    for _ in 0..4 {
+                        self.fx.particles.push(Particle {
+                            x: x + rand_range(-10.0, 10.0),
+                            y: y + 22.0,
+                            vx: rand_range(-20.0, 20.0),
+                            vy: rand_range(-65.0, -30.0),
+                            life: 0.45,
+                            max_life: 0.45,
+                            size: 3.0,
+                            color: [0.28, 0.82, 0.40],
+                            gravity: -20.0,
+                            kind: 0,
+                        });
+                    }
+                }
+                SimEvent::ManaGain { x, lane, amount } => {
+                    let y = lane_y(lane) - 72.0;
+                    self.fx.floats.push(FloatText {
+                        x,
+                        y,
+                        vy: -34.0,
+                        life: 0.80,
+                        max_life: 0.80,
+                        text: format!("+{} MP", amount),
+                        color: [0.18, 0.44, 0.86],
+                        size: 16.0,
+                    });
                 }
                 SimEvent::Outcome(_) => {}
             }

@@ -59,6 +59,7 @@ pub enum Action {
     AimAngle(f32),
     ToggleBowMode,
     ToggleAutoAim,
+    ScrollTo(f32),
     Resume,
     Retreat,
     Retry,
@@ -312,6 +313,11 @@ impl App {
                     sess.battle.set_bow_manual(!self.profile.settings.auto_aim);
                 }
                 self.save_requested = true;
+            }
+            Action::ScrollTo(x) => {
+                if let Some(sess) = self.battle.as_mut() {
+                    sess.set_cam_x(x);
+                }
             }
             Action::Resume => {
                 if let Some(sess) = self.battle.as_mut() {

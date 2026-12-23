@@ -2,6 +2,7 @@
 
 use crate::data::units::{AttackKind, Effect};
 
+use super::combat::HitMeta;
 use super::unit::{Shot, ShotKind};
 use super::types::*;
 use super::{tower_front, Battle};
@@ -25,6 +26,7 @@ impl Battle {
         pierce: u32,
         can_hit_air: bool,
         can_hit_ground: bool,
+        meta: HitMeta,
     ) {
         let kind = match attack {
             AttackKind::Shell => ShotKind::Shell,
@@ -70,6 +72,10 @@ impl Battle {
             th,
             can_hit_air,
             can_hit_ground,
+            armor_pierce: meta.armor_pierce,
+            true_strike: meta.true_strike,
+            crit_chance: meta.crit_chance,
+            attacker_kind: meta.attacker_kind,
             speed,
             dmg,
             splash,
@@ -113,7 +119,7 @@ impl Battle {
             .map(|u| (u.id, u.team, u.x, u.flying))
             .collect();
         let mut impacts: Vec<(usize, f32)> = Vec::new();
-        let mut cuts: Vec<(u32, f32, Effect, f32)> = Vec::new(); // id, dmg, effect, dir
+        let mut cuts: Vec<(u32, f32, Effect, f32, HitMeta)> = Vec::new(); // id, dmg, effect, dir, meta
         let mut tower_cuts: Vec<(Team, f32)> = Vec::new(); // team, dmg
         for (i, s) in self.shots.iter_mut().enumerate() {
             if s.dead {
@@ -163,7 +169,18 @@ impl Battle {
                         if *ux >= lo && *ux <= hi && !s.hit.contains(uid) {
                             s.hit.push(*uid);
                             s.pierce_left = s.pierce_left.saturating_sub(1);
-                            cuts.push((*uid, s.dmg, s.effect, s.dir));
+                            cuts.push((
+                                *uid,
+                                s.dmg,
+                                s.effect,
+                                s.dir,
+                                HitMeta {
+                                    attacker_kind: s.attacker_kind,
+                                    crit_chance: s.crit_chance,
+                                    armor_pierce: s.armor_pierce,
+                                    true_strike: s.true_strike,
+                                },
+                            ));
                         }
                     }
                     // Reaching the far castle line: drop the blade into the tower.
@@ -206,8 +223,8 @@ impl Battle {
                 }
             }
         }
-        for (uid, dmg, effect, dir) in cuts {
-            self.damage_unit_by_id(uid, dmg, DamageSource::Unit);
+        for (uid, dmg, effect, dir, meta) in cuts {
+            self.damage_unit_by_id_with_meta(uid, dmg, DamageSource::Unit, meta);
             if effect.is_some() {
                 self.apply_effect_to_id(uid, effect, dir);
             }
@@ -244,10 +261,16 @@ impl Battle {
         if s.target_tower {
             self.damage_tower(opp, s.dmg * s.tower_mult, DamageSource::Unit);
         }
+        let meta = HitMeta {
+            attacker_kind: s.attacker_kind,
+            crit_chance: s.crit_chance,
+            armor_pierce: s.armor_pierce,
+            true_strike: s.true_strike,
+        };
         if s.splash > 0.0 {
-            self.splash_with_effect(s.team, ix, s.splash, s.dmg, s.effect, s.dir, s.can_hit_air, s.can_hit_ground);
+            self.splash_with_meta(s.team, ix, s.splash, s.dmg, s.effect, s.dir, s.can_hit_air, s.can_hit_ground, meta);
         } else if let Some(tid) = s.target {
-            self.damage_unit_by_id(tid, s.dmg, DamageSource::Unit);
+            self.damage_unit_by_id_with_meta(tid, s.dmg, DamageSource::Unit, meta);
             if s.effect.is_some() {
                 self.apply_effect_to_id(tid, s.effect, s.dir);
             }

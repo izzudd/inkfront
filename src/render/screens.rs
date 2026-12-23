@@ -6,7 +6,7 @@ use crate::data::stages::{self, tempo};
 use crate::data::units::{def, display_name, flying_at, tier_index, UnitId, ALL_UNITS, LOADOUT_SLOTS};
 use crate::data::upgrades;
 
-use super::icons::{class_icon, unit_doodle, unit_portrait};
+use super::icons::{class_icon, unit_doodle, unit_portrait, DoodlePose};
 use super::sketch::*;
 use super::theme::*;
 use crate::app::ui::{Rect, Ui};
@@ -65,14 +65,14 @@ pub fn draw_title(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
         .enumerate()
     {
         let x = 130.0 + i as f32 * 78.0 + ((t * 0.6 + i as f32).fract() * 6.0);
-        unit_doodle(*id, tier_index(*lvl), false, vec2(x, gy), 1.15, t, i as f32 * 0.31, 0.0, false, flying_at(*id, *lvl));
+        unit_doodle(*id, tier_index(*lvl), false, vec2(x, gy), 1.15, t, i as f32 * 0.31, 0.0, false, flying_at(*id, *lvl), DoodlePose { walk_dist: t * 90.0 + i as f32 * 14.0, is_moving: true, hit_flash: 0.0, in_ui: true });
     }
     for (i, (id, lvl)) in [(UnitId::Goblin, 3), (UnitId::Cannon, 2), (UnitId::Angel, 1), (UnitId::Golem, 2)]
         .iter()
         .enumerate()
     {
         let x = 1150.0 - i as f32 * 78.0;
-        unit_doodle(*id, tier_index(*lvl), true, vec2(x, gy), 1.15, t, i as f32 * 0.47, 0.0, true, flying_at(*id, *lvl));
+        unit_doodle(*id, tier_index(*lvl), true, vec2(x, gy), 1.15, t, i as f32 * 0.47, 0.0, true, flying_at(*id, *lvl), DoodlePose { walk_dist: t * 75.0 + i as f32 * 11.0, is_moving: true, hit_flash: 0.0, in_ui: true });
     }
     // VS burst
     let vc = vec2(640.0, 356.0);
@@ -162,7 +162,7 @@ pub fn draw_stage_select(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     for (i, id) in roster.iter().enumerate() {
         let cx = card.x + 46.0 + i as f32 * 74.0;
         let cy = card.y + 492.0;
-        unit_doodle(*id, 0, true, vec2(cx, cy), 0.82, app.time, i as f32 * 0.4, 0.0, true, flying_at(*id, 1));
+        unit_doodle(*id, 0, true, vec2(cx, cy), 0.82, app.time, i as f32 * 0.4, 0.0, true, flying_at(*id, 1), DoodlePose { in_ui: true, ..Default::default() });
     }
 
     // stage navigation

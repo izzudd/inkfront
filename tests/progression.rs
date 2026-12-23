@@ -74,7 +74,7 @@ fn unit_levels_never_skip_tiers() {
         }
     }
     assert_eq!(seen, vec![2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    assert_eq!(p.unit_title(UnitId::Warrior), "Robin Hood");
+    assert_eq!(p.unit_title(UnitId::Warrior), "Shield Knight");
 }
 
 #[test]

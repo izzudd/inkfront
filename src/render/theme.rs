@@ -126,7 +126,7 @@ pub fn angle_to_slider(deg: f32) -> f32 {
     ((deg - 15.0) / 55.0).clamp(0.0, 1.0)
 }
 
-/// Center-bottom of the lane for a row of floating text/sprites.
+/// Ground contact point of a lane on the grass strip.
 pub fn lane_screen_y(lane: u8) -> f32 {
-    GROUND - 26.0 + lane as f32 * crate::sim::LANE_SPREAD
+    GROUND + 18.0 + lane as f32 * crate::sim::LANE_SPREAD
 }

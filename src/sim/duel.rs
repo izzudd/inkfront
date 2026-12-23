@@ -147,7 +147,16 @@ pub fn choose(tactic: Tactic, b: &Battle, team: Team) -> Option<UnitId> {
         }
         Tactic::TankDps => {
             let foes = enemy_units(b, team);
+            let air = foes.iter().any(|u| u.flying);
             let clump = foes.iter().filter(|u| u.max_hp <= 90.0).count() >= 3;
+            if air {
+                if aff(UnitId::Gunner) {
+                    return Some(UnitId::Gunner);
+                }
+                if aff(UnitId::Wizard) {
+                    return Some(UnitId::Wizard);
+                }
+            }
             if mine(UnitId::Golem) == 0 {
                 if aff(UnitId::Golem) {
                     return Some(UnitId::Golem);
@@ -206,10 +215,15 @@ pub fn choose(tactic: Tactic, b: &Battle, team: Team) -> Option<UnitId> {
         }
         Tactic::Adaptive => {
             let foes = enemy_units(b, team);
+            let air = foes.iter().filter(|u| u.flying).count();
             let clump = foes.iter().filter(|u| u.max_hp <= 100.0).count();
             let big = foes.iter().filter(|u| u.max_hp >= 180.0).count();
             let raiders = foes.iter().filter(|u| u.raider).count();
             let ranged = foes.iter().filter(|u| u.range >= 90.0).count();
+            // 0. Flying threats: respond with anti-air (Gunner or Wizard).
+            if air >= 2 && (aff(UnitId::Gunner) || aff(UnitId::Wizard)) {
+                return if aff(UnitId::Gunner) { Some(UnitId::Gunner) } else { Some(UnitId::Wizard) };
+            }
             // 1. Clumps of cheap bodies or raiders on my backline: area damage.
             if (clump >= 3 || raiders >= 2 || foes.len() >= 5) && (aff(UnitId::Wizard) || aff(UnitId::Cannon)) {
                 if aff(UnitId::Wizard) {

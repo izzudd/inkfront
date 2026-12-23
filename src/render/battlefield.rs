@@ -12,7 +12,7 @@ use crate::sim::{
 use super::icons::unit_doodle;
 use super::sketch::*;
 use super::theme::*;
-use crate::app::battle::{BattleSession, Particle};
+use crate::app::battle::{BattleSession, DecalKind};
 use crate::app::ui::{Rect, Ui};
 
 pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
@@ -23,6 +23,22 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
     let off = vec2((t * 91.0).sin() * shake, (t * 73.0).cos() * shake * 0.8);
 
     paper_page();
+
+    // ---- drifting pencil-sketched clouds (outlined silhouette, clean paper interior)
+    for i in 0..5 {
+        let cx = ((t * (6.0 + (i % 3) as f32 * 3.0) + i as f32 * 270.0) % (W + 180.0)) - 90.0;
+        let cy = 128.0 + (i % 3) as f32 * 44.0 + jit(i * 19, 8.0);
+        let col = with_alpha(INK_FAINT, 0.34);
+        let puff_fill = with_alpha(PAPER_CARD, 0.85);
+        ink_circle(vec2(cx - 22.0, cy + 4.0), 14.0, 1.8, col, 400 + i as u32);
+        ink_circle(vec2(cx, cy - 2.0), 18.0, 1.8, col, 410 + i as u32);
+        ink_circle(vec2(cx + 22.0, cy + 5.0), 13.0, 1.8, col, 420 + i as u32);
+        draw_circle(cx - 22.0, cy + 4.0, 12.6, puff_fill);
+        draw_circle(cx, cy - 2.0, 16.6, puff_fill);
+        draw_circle(cx + 22.0, cy + 5.0, 11.6, puff_fill);
+        draw_rectangle(cx - 23.0, cy + 2.0, 46.0, 14.0, puff_fill);
+        draw_line(cx - 22.0, cy + 16.5, cx + 22.0, cy + 16.5, 1.4, col);
+    }
 
     // ---- ground
     draw_rectangle(40.0, GROUND_Y + 16.0, W - 80.0, 64.0, Color::new(0.80, 0.86, 0.68, 0.55));
@@ -37,6 +53,21 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
         let hx = 120.0 + i as f32 * 175.0 + jit(i * 5 + 1, 20.0);
         ink_stroke(vec2(hx - 50.0, 96.0), vec2(hx, 70.0 + jit(i * 3, 10.0)), 1.6, with_alpha(INK_FAINT, 0.35), 300 + i as u32);
         ink_stroke(vec2(hx, 70.0 + jit(i * 3, 10.0)), vec2(hx + 50.0, 96.0), 1.6, with_alpha(INK_FAINT, 0.35), 320 + i as u32);
+    }
+
+    // ---- ground decals (scorch, acid, ink blots)
+    for d in sess.fx.decals.iter() {
+        let a = (d.life / d.max_life).clamp(0.0, 1.0);
+        let col = match d.kind {
+            DecalKind::Scorch => Color::new(0.14, 0.12, 0.10, 0.36 * a),
+            DecalKind::Acid => Color::new(0.30, 0.72, 0.22, 0.42 * a),
+            DecalKind::InkBlot => Color::new(0.10, 0.10, 0.13, 0.28 * a),
+            DecalKind::Frost => Color::new(0.55, 0.84, 1.0, 0.34 * a),
+        };
+        draw_ellipse(d.x + off.x, d.y + off.y, d.radius, d.radius * 0.28, 0.0, col);
+        if matches!(d.kind, DecalKind::Acid) {
+            draw_ellipse(d.x + off.x, d.y + off.y, d.radius * 0.55, d.radius * 0.14, 0.0, Color::new(0.58, 0.92, 0.38, 0.35 * a));
+        }
     }
 
     // ---- castles
@@ -57,27 +88,47 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
         let u = &b.units[i];
         let feet = vec2(u.x + off.x, lane_screen_y(u.lane) + off.y);
         let s = 1.0;
-        // Flying units hover over a ground shadow with wind wisps, so they read as airborne.
+        // Ground contact shadows for all units; smaller soft shadow + wind wisps under fliers.
         if u.flying {
-            draw_ellipse(feet.x, feet.y + 5.0, 14.0, 4.5, 0.0, with_alpha(INK, 0.22));
+            draw_ellipse(feet.x, feet.y + 4.0, 12.0, 3.8, 0.0, with_alpha(INK, 0.16));
             for k in 0..2 {
                 let wob = (t * 3.0 + k as f32 * 1.7 + u.id as f32).sin() * 6.0;
                 draw_line(
-                    feet.x - 12.0 + wob,
-                    feet.y + 11.0 + k as f32 * 4.0,
-                    feet.x + 10.0 + wob,
-                    feet.y + 11.0 + k as f32 * 4.0,
-                    1.6,
-                    with_alpha(INK_FAINT, 0.4),
+                    feet.x - 10.0 + wob,
+                    feet.y + 9.0 + k as f32 * 4.0,
+                    feet.x + 8.0 + wob,
+                    feet.y + 9.0 + k as f32 * 4.0,
+                    1.4,
+                    with_alpha(INK_FAINT, 0.35),
                 );
             }
+        } else {
+            let sw = if u.kind == UnitId::Golem { 22.0 } else { 14.0 };
+            draw_ellipse(feet.x, feet.y + 3.0, sw, 4.2, 0.0, with_alpha(INK, 0.22));
         }
-        let lift = if u.flying { 18.0 } else { 0.0 };
+        let lift = u.altitude();
         if u.hit_flash > 0.0 {
-            // brief white flash behind the unit
-            draw_circle(feet.x, feet.y - 26.0 - lift, 20.0, Color::new(1.0, 1.0, 1.0, 0.35));
+            // brief comic impact wash behind the unit
+            draw_circle(feet.x, feet.y - 26.0 - lift, 20.0, Color::new(1.0, 1.0, 1.0, 0.42));
         }
-        unit_doodle(u.kind, u.tier as usize, u.team == Team::Enemy, feet, s, t, (u.id as f32) * 0.37, u.swing, u.team == Team::Enemy, u.flying);
+        unit_doodle(
+            u.kind,
+            u.tier as usize,
+            u.team == Team::Enemy,
+            feet,
+            s,
+            t,
+            (u.id as f32) * 0.37,
+            u.swing,
+            u.team == Team::Enemy,
+            u.flying,
+            super::icons::DoodlePose {
+                walk_dist: u.walk_dist,
+                is_moving: u.is_moving,
+                hit_flash: u.hit_flash,
+                in_ui: false,
+            },
+        );
         // hp bar when hurt
         let bw = 26.0;
         let bx = feet.x - bw * 0.5;
@@ -126,7 +177,11 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
                     draw_rectangle(p.x - 2.2, p.y - 11.0, 4.4, 4.5, Color::new(0.78, 0.58, 0.32, 1.0));
                     draw_circle(p.x - 2.0, p.y - 2.0, 1.9, Color::new(1.0, 1.0, 1.0, 0.7));
                 } else {
-                    draw_line(p.x - 10.0, p.y, p.x, p.y, 3.0, col);
+                    // Tapered glowing tracer streak oriented along shot direction
+                    let tail = p - vec2(s.dir * 22.0, 0.0);
+                    draw_line(tail.x, tail.y, p.x, p.y, 2.2, with_alpha(C_GOLD, 0.65));
+                    draw_line(p.x - s.dir * 10.0, p.y, p.x, p.y, 3.6, col);
+                    draw_circle(p.x, p.y, 2.4, Color::new(1.0, 0.94, 0.62, 1.0));
                 }
             }
             crate::sim::ShotKind::Orb => {
@@ -163,13 +218,42 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
                     _ => {}
                 }
             }
+            crate::sim::ShotKind::Flask => {
+                // bubbling green acid flask (Goblin)
+                let spin = s.t * 11.0 * s.dir;
+                let neck = vec2(spin.sin(), -spin.cos()) * 9.0;
+                draw_circle(p.x, p.y, 7.0, Color::new(0.38, 0.78, 0.28, 1.0));
+                ink_circle(p, 7.0, 1.8, INK, 945);
+                draw_line(p.x, p.y, p.x + neck.x, p.y + neck.y, 4.0, Color::new(0.76, 0.56, 0.30, 1.0));
+                draw_circle(p.x - 2.2, p.y - 2.2, 2.0, Color::new(1.0, 1.0, 1.0, 0.75));
+            }
             crate::sim::ShotKind::Shell => {
+                // Dotted comic smoke trail behind the arc
+                for k in 1..=3 {
+                    let tp = if s.flight > 0.0 { ((s.t - k as f32 * 0.055) / s.flight).clamp(0.0, 1.0) } else { 0.0 };
+                    let sx = s.start_x + (s.tx - s.start_x) * tp + off.x;
+                    let sh = s.start_h + (s.th - s.start_h) * tp + s.arc * (std::f32::consts::PI * tp).sin();
+                    let sy = GROUND_Y - sh + off.y;
+                    if tp > 0.0 {
+                        draw_circle(sx, sy, 4.8 - k as f32 * 0.8, with_alpha(Color::new(0.85, 0.84, 0.82, 1.0), 0.55 - k as f32 * 0.12));
+                    }
+                }
                 draw_circle(p.x, p.y, 7.0, col);
                 draw_circle(p.x - 2.0, p.y - 2.0, 2.2, with_alpha(Color::new(1.0, 1.0, 1.0, 1.0), 0.6));
                 // fuse spark
                 draw_circle(p.x + 5.0, p.y - 6.0, 2.0 + (t * 20.0).sin().abs() * 1.5, C_GOLD);
             }
             crate::sim::ShotKind::Bomb => {
+                // Dotted comic smoke trail
+                for k in 1..=4 {
+                    let tp = if s.flight > 0.0 { ((s.t - k as f32 * 0.06) / s.flight).clamp(0.0, 1.0) } else { 0.0 };
+                    let sx = s.start_x + (s.tx - s.start_x) * tp + off.x;
+                    let sh = s.start_h + (s.th - s.start_h) * tp + s.arc * (std::f32::consts::PI * tp).sin();
+                    let sy = GROUND_Y - sh + off.y;
+                    if tp > 0.0 {
+                        draw_circle(sx, sy, 6.2 - k as f32 * 1.0, with_alpha(Color::new(0.80, 0.78, 0.76, 1.0), 0.52 - k as f32 * 0.1));
+                    }
+                }
                 // lobbed bomb: fat black ball with a lit fuse
                 draw_circle(p.x, p.y, 10.5, Color::new(0.17, 0.17, 0.21, 1.0));
                 ink_circle(p, 10.5, 2.0, INK, 942);
@@ -179,6 +263,11 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
                 draw_circle(p.x + 8.0 + swing, p.y - 17.0, 2.4 + (t * 24.0).sin().abs() * 1.8, C_GOLD);
             }
             crate::sim::ShotKind::Meteor => {
+                // Growing target warning ring on the ground
+                let prog = if s.flight > 0.0 { (s.t / s.flight).clamp(0.0, 1.0) } else { 1.0 };
+                let r = s.splash.max(40.0) * (0.25 + 0.75 * prog);
+                draw_ellipse(s.tx + off.x, GROUND_Y + 6.0 + off.y, r, r * 0.22, 0.0, with_alpha(C_RED, 0.15 + 0.25 * prog));
+                draw_ellipse_lines(s.tx + off.x, GROUND_Y + 6.0 + off.y, r, r * 0.22, 0.0, 1.8, with_alpha(INK, 0.35 + 0.35 * prog));
                 // fireball dropping from the sky with a blazing tail
                 let m = vec2(s.dir * 120.0, 430.0).normalize();
                 for k in 0..3 {
@@ -232,12 +321,33 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
     // ---- particles
     for p in sess.fx.particles.iter() {
         let a = (p.life / p.max_life).clamp(0.0, 1.0);
+        let col = Color::new(p.color[0], p.color[1], p.color[2], a);
         match p.kind {
+            1 => {
+                // Velocity-aligned spark streak
+                draw_line(p.x, p.y, p.x - p.vx * 0.032, p.y - p.vy * 0.032, p.size * a.max(0.3), col);
+            }
             2 => {
-                draw_circle(p.x, p.y, p.size * (1.4 - a * 0.8), Color::new(p.color[0], p.color[1], p.color[2], 0.25 * a));
+                // Expanding inked shockwave ring
+                let rad = p.size * (1.35 - a * 0.8);
+                draw_circle(p.x, p.y, rad, Color::new(p.color[0], p.color[1], p.color[2], 0.20 * a));
+                draw_circle_lines(p.x, p.y, rad, 2.0, Color::new(INK.r, INK.g, INK.b, 0.45 * a));
+            }
+            3 => {
+                // Comic smoke puff with thin ink rim
+                let rad = p.size * (0.7 + (1.0 - a) * 0.7);
+                draw_circle(p.x, p.y, rad, Color::new(p.color[0], p.color[1], p.color[2], 0.65 * a));
+                draw_circle_lines(p.x, p.y, rad, 1.4, Color::new(INK.r, INK.g, INK.b, 0.35 * a));
+            }
+            4 => {
+                // Spinning brass shell casing
+                let ang = p.life * 22.0;
+                let dx = ang.cos() * p.size;
+                let dy = ang.sin() * p.size;
+                draw_line(p.x - dx, p.y - dy, p.x + dx, p.y + dy, 2.6, col);
             }
             _ => {
-                draw_circle(p.x, p.y, p.size * (0.5 + a * 0.7), Color::new(p.color[0], p.color[1], p.color[2], a));
+                draw_circle(p.x, p.y, p.size * (0.5 + a * 0.7), col);
             }
         }
     }
@@ -318,8 +428,9 @@ fn draw_castle(cx: f32, enemy: bool, hp_frac: f32, t: f32) {
         draw_rectangle(wx, wy, 12.0, 20.0, if enemy { C_GOLD } else { Color::new(0.25, 0.25, 0.3, 1.0) });
         ink_rect(Rect::new(wx, wy, 12.0, 20.0), 1.8, ink, 550 + k as u32);
     }
-    // roof / crown block on top (archer nest)
-    let nest = Rect::new(cx - 28.0, top - 60.0, 56.0, 30.0);
+    // roof / crown block on top (archer nest), sitting flush on the crenellations
+    let nest = Rect::new(cx - 28.0, top - 46.0, 56.0, 30.0);
+    draw_rectangle(cx - 22.0, top - 18.0, 44.0, 6.0, band);
     draw_rectangle(nest.x, nest.y, nest.w, nest.h, roof);
     ink_rect(nest, 2.8, ink, 560);
     draw_rectangle(nest.x - 4.0, nest.y - 10.0, nest.w + 8.0, 12.0, roof);

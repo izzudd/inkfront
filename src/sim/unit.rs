@@ -17,11 +17,14 @@ pub struct Unit {
     pub dmg: f32,
     pub atk_interval: f32,
     pub range: f32,
+    pub min_range: f32,
     pub speed: f32,
     pub splash: f32,
     pub tower_mult: f32,
     pub attack: AttackKind,
     pub flying: bool,
+    pub can_hit_air: bool,
+    pub can_hit_ground: bool,
     /// Dives past tanks toward ranged enemies (Ninja, Angel).
     pub raider: bool,
     /// On-hit status this unit's attacks carry.
@@ -37,6 +40,8 @@ pub struct Unit {
     pub atk_cd: f32,
     pub swing: f32,
     pub hit_flash: f32,
+    pub walk_dist: f32,
+    pub is_moving: bool,
     pub dead: bool,
     pub spawned_at: f32,
     pub target: Option<u32>,
@@ -46,6 +51,14 @@ pub struct Unit {
 impl Unit {
     pub fn is_attacking(&self) -> bool {
         self.swing > 0.0
+    }
+    /// Height of the unit's feet above the ground lane.
+    pub fn altitude(&self) -> f32 {
+        if self.flying {
+            crate::sim::types::FLY_ALTITUDE
+        } else {
+            0.0
+        }
     }
     /// Approximate body height in px, used by the renderer and bow collision.
     pub fn body_h(&self) -> f32 {
@@ -68,6 +81,8 @@ pub enum ShotKind {
     Shell,
     /// High-arcing bomb that explodes on landing (may also burn).
     Bomb,
+    /// Short-range lobbed acid/fire flask with small splash.
+    Flask,
     /// Fireball falling from the sky onto the target.
     Meteor,
     /// Spinning blade that flies forward and cuts through several enemies.
@@ -84,6 +99,9 @@ pub struct Shot {
     pub target: Option<u32>,
     pub target_tower: bool,
     pub tx: f32,
+    pub th: f32,
+    pub can_hit_air: bool,
+    pub can_hit_ground: bool,
     pub speed: f32,
     pub dmg: f32,
     pub splash: f32,

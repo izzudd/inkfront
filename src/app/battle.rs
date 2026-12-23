@@ -19,8 +19,26 @@ pub struct Particle {
     pub size: f32,
     pub color: [f32; 3],
     pub gravity: f32,
-    /// 0 = ink dot, 1 = spark line, 2 = ring
+    /// 0 = ink dot, 1 = spark streak, 2 = shockwave ring, 3 = comic smoke puff, 4 = brass casing
     pub kind: u8,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DecalKind {
+    Scorch,
+    Acid,
+    InkBlot,
+    Frost,
+}
+
+#[derive(Clone, Debug)]
+pub struct Decal {
+    pub x: f32,
+    pub y: f32,
+    pub radius: f32,
+    pub life: f32,
+    pub max_life: f32,
+    pub kind: DecalKind,
 }
 
 #[derive(Clone, Debug)]
@@ -38,6 +56,7 @@ pub struct FloatText {
 #[derive(Clone, Debug, Default)]
 pub struct BattleFx {
     pub particles: Vec<Particle>,
+    pub decals: Vec<Decal>,
     pub floats: Vec<FloatText>,
     pub shake: f32,
     pub flash: f32,
@@ -57,6 +76,10 @@ impl BattleFx {
             p.vx *= 1.0 - 1.6 * dt;
         }
         self.particles.retain(|p| p.life > 0.0);
+        for d in self.decals.iter_mut() {
+            d.life -= dt;
+        }
+        self.decals.retain(|d| d.life > 0.0);
         for f in self.floats.iter_mut() {
             f.life -= dt;
             f.y += f.vy * dt;
@@ -108,7 +131,7 @@ pub struct BattleSession {
 
 pub fn lane_y(lane: u8) -> f32 {
     let spread = crate::sim::LANE_SPREAD;
-    crate::sim::GROUND_Y - 26.0 + lane as f32 * spread
+    crate::sim::GROUND_Y + 18.0 + lane as f32 * spread
 }
 
 pub fn lane_screen_y(lane: u8) -> f32 {
@@ -243,6 +266,14 @@ impl BattleSession {
                     }
                     let y = lane_y(lane) - 24.0;
                     let col = if team == Team::Enemy { crate::render::theme::crayon(kind) } else { [0.1, 0.1, 0.12] };
+                    self.fx.decals.push(Decal {
+                        x,
+                        y: crate::sim::GROUND_Y + rand_range(4.0, 14.0),
+                        radius: rand_range(9.0, 16.0),
+                        life: 4.0,
+                        max_life: 4.0,
+                        kind: DecalKind::InkBlot,
+                    });
                     for _ in 0..7 {
                         self.fx.particles.push(Particle {
                             x: x + rand_range(-10.0, 10.0),
@@ -324,6 +355,14 @@ impl BattleSession {
                     audio.play(Sfx::Shell);
                     let y = crate::sim::GROUND_Y - 6.0;
                     self.fx.shake = (self.fx.shake + 4.0).min(16.0);
+                    self.fx.decals.push(Decal {
+                        x,
+                        y: crate::sim::GROUND_Y + 8.0,
+                        radius: (splash * 0.45).max(16.0),
+                        life: 4.5,
+                        max_life: 4.5,
+                        kind: DecalKind::Scorch,
+                    });
                     self.fx.particles.push(Particle {
                         x,
                         y,
@@ -336,20 +375,107 @@ impl BattleSession {
                         gravity: 0.0,
                         kind: 2,
                     });
+                    for _ in 0..4 {
+                        self.fx.particles.push(Particle {
+                            x: x + rand_range(-16.0, 16.0),
+                            y: y - rand_range(4.0, 16.0),
+                            vx: rand_range(-28.0, 28.0),
+                            vy: rand_range(-65.0, -30.0),
+                            life: 0.65,
+                            max_life: 0.65,
+                            size: rand_range(10.0, 18.0),
+                            color: [0.88, 0.86, 0.82],
+                            gravity: -15.0,
+                            kind: 3,
+                        });
+                    }
                     for _ in 0..8 {
                         self.fx.particles.push(Particle {
                             x: x + rand_range(-12.0, 12.0),
                             y,
-                            vx: rand_range(-150.0, 150.0),
+                            vx: rand_range(-190.0, 190.0),
                             vy: rand_range(-220.0, -40.0),
-                            life: 0.45,
-                            max_life: 0.45,
-                            size: rand_range(2.5, 5.0),
-                            color: [0.9, 0.6, 0.2],
-                            gravity: 480.0,
+                            life: 0.42,
+                            max_life: 0.42,
+                            size: rand_range(2.2, 4.4),
+                            color: [0.95, 0.65, 0.2],
+                            gravity: 440.0,
+                            kind: 1,
+                        });
+                    }
+                }
+                SimEvent::FlaskImpact { x, splash, .. } => {
+                    audio.play(Sfx::Shell);
+                    let y = crate::sim::GROUND_Y - 4.0;
+                    self.fx.decals.push(Decal {
+                        x,
+                        y: crate::sim::GROUND_Y + 9.0,
+                        radius: (splash * 0.65).max(16.0),
+                        life: 3.5,
+                        max_life: 3.5,
+                        kind: DecalKind::Acid,
+                    });
+                    for _ in 0..8 {
+                        self.fx.particles.push(Particle {
+                            x: x + rand_range(-10.0, 10.0),
+                            y,
+                            vx: rand_range(-110.0, 110.0),
+                            vy: rand_range(-150.0, -30.0),
+                            life: 0.38,
+                            max_life: 0.38,
+                            size: rand_range(2.4, 4.8),
+                            color: [0.36, 0.82, 0.26],
+                            gravity: 360.0,
                             kind: 0,
                         });
                     }
+                }
+                SimEvent::MeleeSlash { x, lane, altitude, dir, heavy } => {
+                    let y = lane_y(lane) - 24.0 - altitude;
+                    let n = if heavy { 5 } else { 3 };
+                    for _ in 0..n {
+                        self.fx.particles.push(Particle {
+                            x,
+                            y: y + rand_range(-10.0, 10.0),
+                            vx: dir * rand_range(70.0, 170.0),
+                            vy: rand_range(-60.0, 60.0),
+                            life: 0.18,
+                            max_life: 0.18,
+                            size: if heavy { 3.2 } else { 2.0 },
+                            color: if heavy { [0.98, 0.82, 0.32] } else { [0.95, 0.94, 0.90] },
+                            gravity: 120.0,
+                            kind: 1,
+                        });
+                    }
+                }
+                SimEvent::MuzzleFlash { x, h, dir } => {
+                    let y = crate::sim::GROUND_Y - h;
+                    // Muzzle spark streak
+                    self.fx.particles.push(Particle {
+                        x,
+                        y,
+                        vx: dir * 240.0,
+                        vy: rand_range(-35.0, 35.0),
+                        life: 0.10,
+                        max_life: 0.10,
+                        size: 3.5,
+                        color: [1.0, 0.84, 0.28],
+                        gravity: 0.0,
+                        kind: 1,
+                    });
+                    // Spinning brass shell casing ejected backward
+                    self.fx.particles.push(Particle {
+                        x: x - dir * 16.0,
+                        y: y - 4.0,
+                        vx: -dir * rand_range(45.0, 85.0),
+                        vy: rand_range(-120.0, -75.0),
+                        life: 0.45,
+                        max_life: 0.45,
+                        size: 3.5,
+                        color: [0.92, 0.72, 0.18],
+                        gravity: 480.0,
+                        kind: 4,
+                    });
                 }
                 SimEvent::MeteorImpact { x, splash } => {
                     audio.play(Sfx::Heavy);

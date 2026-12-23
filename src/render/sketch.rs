@@ -20,6 +20,65 @@ pub fn jit(seed: u32, amp: f32) -> f32 {
     (hash01(seed) - 0.5) * 2.0 * amp
 }
 
+/// Quantized 7 FPS seed offset for subtle hand-drawn "line boil".
+#[inline]
+pub fn boil_seed(t: f32, base: u32) -> u32 {
+    base.wrapping_add(((t.max(0.0) * 7.0) as u32).wrapping_mul(193))
+}
+
+/// Tapered curved crescent smear for melee attack strikes.
+pub fn slash_arc(center: Vec2, radius: f32, dir: f32, progress: f32, col: Color) {
+    let segs = 7;
+    let start = if dir >= 0.0 { -1.25 } else { std::f32::consts::PI - 1.25 };
+    let sweep = 2.1 * progress.clamp(0.0, 1.0);
+    for i in 0..segs {
+        let f0 = i as f32 / segs as f32;
+        let f1 = (i + 1) as f32 / segs as f32;
+        let a0 = start + sweep * f0 * dir;
+        let a1 = start + sweep * f1 * dir;
+        let p0 = center + vec2(a0.cos(), a0.sin()) * radius;
+        let p1 = center + vec2(a1.cos(), a1.sin()) * radius;
+        let w = (1.0 - (f0 - 0.55).abs() * 1.6).max(0.15) * 7.0;
+        draw_line(p0.x, p0.y, p1.x, p1.y, w, col);
+    }
+}
+
+/// Comic starburst polygon for heavy impacts and muzzle flashes.
+pub fn starburst(center: Vec2, r_inner: f32, r_outer: f32, spikes: usize, fill: Color, outline: Color, seed: u32) {
+    if spikes < 3 {
+        return;
+    }
+    let mut pts = Vec::with_capacity(spikes * 2);
+    for i in 0..(spikes * 2) {
+        let a = i as f32 / (spikes * 2) as f32 * std::f32::consts::TAU;
+        let r = if i % 2 == 0 {
+            r_outer + jit(seed.wrapping_add(i as u32 * 17), r_outer * 0.12)
+        } else {
+            r_inner + jit(seed.wrapping_add(i as u32 * 23), r_inner * 0.08)
+        };
+        pts.push(center + vec2(a.cos(), a.sin()) * r);
+    }
+    ink_poly(&pts, 1.6, outline, Some(fill), seed);
+}
+
+/// Subtle diagonal crayon hatching strokes inside a rectangle.
+pub fn crayon_hatch(r: Rect, col: Color, seed: u32) {
+    let step = 8.0;
+    let mut x = r.x;
+    let mut k = 0u32;
+    while x < r.right() + r.h {
+        let x0 = x.clamp(r.x, r.right());
+        let y0 = (r.y + (x - x0)).clamp(r.y, r.bottom());
+        let x1 = (x - r.h).clamp(r.x, r.right());
+        let y1 = (r.y + (x - x1)).clamp(r.y, r.bottom());
+        if (x1 - x0).hypot(y1 - y0) > 4.0 {
+            draw_line(x0, y0, x1, y1, 1.2, with_alpha(col, 0.16 + hash01(seed.wrapping_add(k)) * 0.08));
+        }
+        x += step;
+        k += 1;
+    }
+}
+
 pub fn line(a: Vec2, b: Vec2, w: f32, c: Color) {
     draw_line(a.x, a.y, b.x, b.y, w, c);
 }

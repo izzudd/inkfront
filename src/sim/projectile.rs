@@ -1,4 +1,4 @@
-//! Projectiles: bullets, orbs, cannon shells, lobbed bombs, meteors and scythes.
+//! Projectiles: bullets, orbs, cannon shells, lobbed bombs, flasks, meteors and scythes.
 
 use crate::data::units::{AttackKind, Effect};
 
@@ -13,18 +13,23 @@ impl Battle {
         team: Team,
         attack: AttackKind,
         x: f32,
+        alt: f32,
         target: Option<u32>,
         target_tower: bool,
         tx: f32,
+        th: f32,
         dmg: f32,
         splash: f32,
         tower_mult: f32,
         effect: Effect,
         pierce: u32,
+        can_hit_air: bool,
+        can_hit_ground: bool,
     ) {
         let kind = match attack {
             AttackKind::Shell => ShotKind::Shell,
             AttackKind::Bomb => ShotKind::Bomb,
+            AttackKind::Flask => ShotKind::Flask,
             AttackKind::Meteor => ShotKind::Meteor,
             AttackKind::Scythe => ShotKind::Scythe,
             AttackKind::Orb => ShotKind::Orb,
@@ -33,22 +38,26 @@ impl Battle {
         let id = self.next_id();
         let dir = if tx >= x { 1.0 } else { -1.0 };
         let (speed, start_h, arc, flight, max_travel) = match kind {
-            ShotKind::Bullet => (880.0, 30.0, 0.0, 0.0, 0.0),
-            ShotKind::Orb => (540.0, 44.0, 0.0, 0.0, 0.0),
+            ShotKind::Bullet => (880.0, alt + 30.0, 0.0, 0.0, 0.0),
+            ShotKind::Orb => (540.0, alt + 44.0, 0.0, 0.0, 0.0),
             ShotKind::Shell => {
                 let dist = (tx - x).abs().max(1.0);
-                (400.0, 46.0, 95.0, (dist / 400.0).max(0.32), 0.0)
+                (400.0, alt + 46.0, 95.0, (dist / 400.0).max(0.32), 0.0)
             }
             ShotKind::Bomb => {
                 let dist = (tx - x).abs().max(1.0);
-                (300.0, 52.0, 138.0, (dist / 300.0).max(0.5), 0.0)
+                (300.0, alt + 52.0, 138.0, (dist / 300.0).max(0.5), 0.0)
+            }
+            ShotKind::Flask => {
+                let dist = (tx - x).abs().max(1.0);
+                (260.0, alt + 34.0, 58.0, (dist / 260.0).max(0.28), 0.0)
             }
             ShotKind::Meteor => (0.0, 430.0, 0.0, 0.62, 0.0),
-            ShotKind::Scythe => (520.0, 34.0, 0.0, 0.0, 250.0),
+            ShotKind::Scythe => (520.0, alt + 34.0, 0.0, 0.0, 220.0),
         };
         // A meteor drops out of the caster's half of the sky onto the landing spot.
         let start_x = if kind == ShotKind::Meteor { tx - dir * 120.0 } else { x };
-        let tracks_unit = matches!(kind, ShotKind::Bullet | ShotKind::Orb | ShotKind::Shell | ShotKind::Bomb);
+        let tracks_unit = matches!(kind, ShotKind::Bullet | ShotKind::Orb | ShotKind::Shell | ShotKind::Bomb | ShotKind::Flask);
         self.shots.push(Shot {
             id,
             team,
@@ -58,6 +67,9 @@ impl Battle {
             target: if tracks_unit && !target_tower { target } else { None },
             target_tower,
             tx,
+            th,
+            can_hit_air,
+            can_hit_ground,
             speed,
             dmg,
             splash,
@@ -78,18 +90,28 @@ impl Battle {
     }
 
     pub(crate) fn step_shots(&mut self, dt: f32) {
-        // Snapshot live target x positions first so the shots loop can mutate freely.
-        let mut live_tx: Vec<Option<f32>> = Vec::with_capacity(self.shots.len());
+        // Snapshot live target positions first so the shots loop can mutate freely.
+        let mut live_target: Vec<Option<(f32, f32)>> = Vec::with_capacity(self.shots.len());
         for s in self.shots.iter() {
             let lt = if s.target_tower || matches!(s.kind, ShotKind::Meteor | ShotKind::Scythe) {
-                Some(s.tx)
+                Some((s.tx, s.th))
             } else {
-                s.target.and_then(|t| self.units.iter().find(|u| u.id == t && !u.dead).map(|u| u.x))
+                s.target.and_then(|t| {
+                    self.units
+                        .iter()
+                        .find(|u| u.id == t && !u.dead)
+                        .map(|u| (u.x, u.altitude() + 26.0))
+                })
             };
-            live_tx.push(lt);
+            live_target.push(lt);
         }
-        // Units as (id, team, x) for scythe sweeps.
-        let unit_pos: Vec<(u32, Team, f32)> = self.units.iter().filter(|u| !u.dead).map(|u| (u.id, u.team, u.x)).collect();
+        // Units as (id, team, x, flying) for scythe sweeps.
+        let unit_pos: Vec<(u32, Team, f32, bool)> = self
+            .units
+            .iter()
+            .filter(|u| !u.dead)
+            .map(|u| (u.id, u.team, u.x, u.flying))
+            .collect();
         let mut impacts: Vec<(usize, f32)> = Vec::new();
         let mut cuts: Vec<(u32, f32, Effect, f32)> = Vec::new(); // id, dmg, effect, dir
         let mut tower_cuts: Vec<(Team, f32)> = Vec::new(); // team, dmg
@@ -98,11 +120,12 @@ impl Battle {
                 continue;
             }
             match s.kind {
-                ShotKind::Shell | ShotKind::Bomb => {
+                ShotKind::Shell | ShotKind::Bomb | ShotKind::Flask => {
                     s.t += dt;
                     let p = if s.flight > 0.0 { (s.t / s.flight).clamp(0.0, 1.0) } else { 1.0 };
                     s.x = s.start_x + (s.tx - s.start_x) * p;
-                    s.h = s.start_h + (s.arc * (std::f32::consts::PI * p).sin());
+                    let base_h = s.start_h + (s.th - s.start_h) * p;
+                    s.h = base_h + (s.arc * (std::f32::consts::PI * p).sin());
                     if p >= 1.0 {
                         s.dead = true;
                         impacts.push((i, s.tx));
@@ -124,11 +147,17 @@ impl Battle {
                     let prev = s.x;
                     s.x += s.dir * step;
                     s.travel += step;
+                    let p = if s.max_travel > 0.0 { (s.travel / s.max_travel).clamp(0.0, 1.0) } else { 1.0 };
+                    s.h = s.start_h + (s.th - s.start_h) * p;
                     let lo = prev.min(s.x) - 20.0;
                     let hi = prev.max(s.x) + 20.0;
                     let opp = s.team.opponent();
-                    for (uid, team, ux) in unit_pos.iter() {
+                    for (uid, team, ux, flying) in unit_pos.iter() {
                         if *team != opp || s.pierce_left == 0 {
+                            continue;
+                        }
+                        let domain_ok = (*flying && s.can_hit_air) || (!*flying && s.can_hit_ground);
+                        if !domain_ok {
                             continue;
                         }
                         if *ux >= lo && *ux <= hi && !s.hit.contains(uid) {
@@ -149,8 +178,11 @@ impl Battle {
                 }
                 _ => {
                     if !s.target_tower {
-                        match live_tx[i] {
-                            Some(tx) => s.tx = tx,
+                        match live_target[i] {
+                            Some((tx, th)) => {
+                                s.tx = tx;
+                                s.th = th;
+                            }
                             None => {
                                 s.dead = true;
                                 continue;
@@ -160,12 +192,16 @@ impl Battle {
                     let dir = if s.tx >= s.x { 1.0 } else { -1.0 };
                     let step = s.speed * dt;
                     s.t += dt;
-                    if (s.tx - s.x).abs() <= step {
+                    let rem = (s.tx - s.x).abs();
+                    if rem <= step {
                         s.x = s.tx;
+                        s.h = s.th;
                         s.dead = true;
                         impacts.push((i, s.tx));
                     } else {
+                        let frac = (step / rem.max(1.0)).clamp(0.0, 1.0);
                         s.x += dir * step;
+                        s.h += (s.th - s.h) * frac;
                     }
                 }
             }
@@ -195,9 +231,12 @@ impl Battle {
             ShotKind::Bomb | ShotKind::Shell => {
                 self.events.push(SimEvent::ShellImpact { x: ix, h: 0.0, splash: s.splash });
             }
+            ShotKind::Flask => {
+                self.events.push(SimEvent::FlaskImpact { x: ix, h: 0.0, splash: s.splash });
+            }
             ShotKind::Orb => match s.effect {
-                Effect::Chill { .. } => self.events.push(SimEvent::Frost { x: ix, h: 30.0 }),
-                Effect::Knock { .. } => self.events.push(SimEvent::Gust { x: ix, h: 30.0 }),
+                Effect::Chill { .. } => self.events.push(SimEvent::Frost { x: ix, h: s.th }),
+                Effect::Knock { .. } => self.events.push(SimEvent::Gust { x: ix, h: s.th }),
                 _ => {}
             },
             _ => {}
@@ -206,7 +245,7 @@ impl Battle {
             self.damage_tower(opp, s.dmg * s.tower_mult, DamageSource::Unit);
         }
         if s.splash > 0.0 {
-            self.splash_with_effect(s.team, ix, s.splash, s.dmg, s.effect, s.dir);
+            self.splash_with_effect(s.team, ix, s.splash, s.dmg, s.effect, s.dir, s.can_hit_air, s.can_hit_ground);
         } else if let Some(tid) = s.target {
             self.damage_unit_by_id(tid, s.dmg, DamageSource::Unit);
             if s.effect.is_some() {

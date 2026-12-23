@@ -164,6 +164,7 @@ fn setup_shot(app: &mut App, name: &str) {
 #[macroquad::main(window_conf)]
 async fn main() {
     let shot = std::env::var("INKFONT_SHOT").ok();
+    let animate = std::env::var("INKFONT_ANIMATE").is_ok();
     let profile = if shot.is_some() { Profile::new_game() } else { storage::load() };
     let mut app = App::new(profile);
     if let Some(name) = shot.as_deref() {
@@ -204,7 +205,7 @@ async fn main() {
             println!("screenshot {path}");
         }
 
-        if shot.is_none() || frame < 3 {
+        if shot.is_none() || animate || frame < 3 {
             app.update(dt, &ui);
         }
         clear_background(render::theme::DESK);

@@ -9,10 +9,33 @@ use super::sketch::*;
 use super::theme::*;
 use crate::app::ui::Rect;
 
+/// Per-frame animation state passed into `unit_doodle`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DoodlePose {
+    pub walk_dist: f32,
+    pub is_moving: bool,
+    pub hit_flash: f32,
+    /// When true, flying units keep their wings/bob without rising out of UI cards.
+    pub in_ui: bool,
+}
+
 /// One doodle unit. `feet` is the ground contact point; `s` is the overall scale
-/// (1.0 = ~54 px tall). `t` is wall-clock time for the walk bob; `phase` decorrelates
-/// units; `swing` is the 0..0.22 s attack animation timer.
-pub fn unit_doodle(id: UnitId, tier: usize, enemy: bool, feet: Vec2, s: f32, t: f32, phase: f32, swing: f32, facing_left: bool, flying: bool) {
+/// (1.0 = ~54 px tall). `t` is wall-clock time for idle/boil; `phase` decorrelates
+/// units; `swing` is the 0..0.26 s 3-phase attack animation timer.
+#[allow(clippy::too_many_arguments)]
+pub fn unit_doodle(
+    id: UnitId,
+    tier: usize,
+    enemy: bool,
+    feet: Vec2,
+    s: f32,
+    t: f32,
+    phase: f32,
+    swing: f32,
+    facing_left: bool,
+    flying: bool,
+    pose: DoodlePose,
+) {
     let dir = if facing_left { -1.0 } else { 1.0 };
     let big = match id {
         UnitId::Golem => 1.42,
@@ -21,34 +44,87 @@ pub fn unit_doodle(id: UnitId, tier: usize, enemy: bool, feet: Vec2, s: f32, t: 
         UnitId::Angel => 1.05,
         _ => 1.0,
     } * s;
-    let bob = (t * 9.0 + phase * 6.283).sin() * 1.7 * big;
-    let lunge = if swing > 0.0 { (swing / 0.22).clamp(0.0, 1.0).sin() * 4.5 * big * dir } else { 0.0 };
-    let fly = if flying { -15.0 * big - (t * 3.0 + phase * 6.0).sin() * 2.5 * big } else { 0.0 };
-    let c = vec2(feet.x + lunge, feet.y + bob + fly);
+    let stride = if pose.is_moving { (pose.walk_dist * 0.14).sin() } else { 0.0 };
+    let walk_bob = if pose.is_moving { (pose.walk_dist * 0.28).sin().abs() * -2.6 * big } else { (t * 4.2 + phase * 6.283).sin() * 0.9 * big };
+    // 3-phase attack swing (0.26 -> 0.0): windup -> lunge strike -> recovery.
+    let (lunge, squash_y, slash_prog) = if swing > 0.18 {
+        // Windup
+        let p = (swing - 0.18) / 0.08;
+        (-3.2 * big * dir * p, 0.93, 0.0)
+    } else if swing > 0.09 {
+        // Strike
+        let p = 1.0 - (swing - 0.09) / 0.09;
+        (7.2 * big * dir * (0.4 + 0.6 * p), 1.06, p.max(0.25))
+    } else if swing > 0.0 {
+        // Recovery
+        let p = swing / 0.09;
+        (4.0 * big * dir * p, 1.0, 0.0)
+    } else {
+        (0.0, 1.0, 0.0)
+    };
+    let hit_recoil = if pose.hit_flash > 0.0 { -4.5 * big * dir * (pose.hit_flash / 0.12).clamp(0.0, 1.0) } else { 0.0 };
+    let fly_alt = if flying && !pose.in_ui {
+        let swoop = if swing > 0.09 && swing <= 0.18 { 10.0 * big } else { 0.0 };
+        -crate::sim::FLY_ALTITUDE * s + swoop - (t * 3.4 + phase * 6.0).sin() * 3.2 * big
+    } else if flying {
+        -6.0 * s - (t * 3.0 + phase * 6.0).sin() * 1.5 * s
+    } else {
+        0.0
+    };
+    let lean = if pose.is_moving {
+        match id {
+            UnitId::Ninja => dir * 5.0 * big,
+            UnitId::Goblin => dir * 3.5 * big,
+            UnitId::Golem => dir * stride * 2.0 * big,
+            _ => dir * 1.8 * big,
+        }
+    } else {
+        0.0
+    };
+    let c = vec2(feet.x + lunge + hit_recoil, feet.y + walk_bob * squash_y + fly_alt);
     let fill = team_fill(enemy, id);
     let light = if enemy { tint(fill, 0.55) } else { PAPER_CARD };
     let ink = INK;
-    let lw = (2.3 * big).max(2.0);
-    let seed = id.index() as u32 * 97 + tier as u32 * 13 + phase.to_bits() % 1000;
+    let lw = (2.5 * big).max(2.0);
+    let seed = boil_seed(t, id.index() as u32 * 97 + tier as u32 * 13 + phase.to_bits() % 1000);
+
+    let leg_l = if pose.is_moving { vec2(-2.0 + stride * 7.5, -(stride.max(0.0)) * 3.2) } else { vec2(-6.5, 0.0) };
+    let leg_r = if pose.is_moving { vec2(2.0 - stride * 7.5, -((-stride).max(0.0)) * 3.2) } else { vec2(6.5, 0.0) };
 
     let leg = |x0: f32, y0: f32, x1: f32, y1: f32| {
-        limb(c + vec2(x0 * big, y0 * big), c + vec2(x1 * big, y1 * big), 2.6 * big, ink);
+        limb(c + vec2(x0 * big, y0 * big), c + vec2(x1 * big, y1 * big), 2.8 * big, ink);
     };
     let head = |center: Vec2, r: f32, face: Color, seed_off: u32| {
         filled_circle(center, r, face, seed + seed_off);
         ink_circle(center, r, lw, ink, seed + seed_off);
-        // eyes (looking in the marching direction)
         let ey = center.y - r * 0.1;
-        draw_circle(center.x + dir * r * 0.05 - r * 0.3 * dir, ey, r * 0.17, ink);
-        draw_circle(center.x + dir * r * 0.05 + r * 0.34 * dir, ey, r * 0.17, ink);
-        // little grin
-        draw_line(center.x - r * 0.25, center.y + r * 0.35, center.x + r * 0.25, center.y + r * 0.35, r * 0.13, ink);
+        let lx = center.x + dir * r * 0.05 - r * 0.3 * dir;
+        let rx = center.x + dir * r * 0.05 + r * 0.34 * dir;
+        if pose.hit_flash > 0.0 {
+            // Wincing > < eyes + O mouth
+            draw_line(lx - 2.0, ey - 2.0, lx + 2.0, ey, 1.5, ink);
+            draw_line(lx + 2.0, ey, lx - 2.0, ey + 2.0, 1.5, ink);
+            draw_line(rx + 2.0, ey - 2.0, rx - 2.0, ey, 1.5, ink);
+            draw_line(rx - 2.0, ey, rx + 2.0, ey + 2.0, 1.5, ink);
+            ink_circle(vec2(center.x, center.y + r * 0.38), r * 0.18, 1.2, ink, seed + 55);
+        } else {
+            draw_circle(lx, ey, r * 0.17, ink);
+            draw_circle(rx, ey, r * 0.17, ink);
+            if swing > 0.08 {
+                // Determined slanted eyebrows while attacking
+                draw_line(lx - 2.5, ey - 4.5, lx + 2.5, ey - 2.5, 1.5, ink);
+                draw_line(rx + 2.5, ey - 4.5, rx - 2.5, ey - 2.5, 1.5, ink);
+            }
+            // little grin
+            draw_line(center.x - r * 0.25, center.y + r * 0.35, center.x + r * 0.25, center.y + r * 0.35, r * 0.13, ink);
+        }
     };
 
     if flying && id != UnitId::Angel {
-        // feathered wings for transformed fliers (Archwizard)
+        // asymmetric feathered wings for transformed fliers (Archwizard)
         let wc = c + vec2(-6.0 * dir, -30.0) * big;
-        let fl = (t * 8.0 + phase * 6.0).sin() * 3.0;
+        let raw_f = (t * 9.0 + phase * 6.0).sin();
+        let fl = if raw_f < 0.0 { raw_f * 9.0 } else { raw_f * 5.0 };
         let w1 = [wc, wc + vec2(-22.0 * dir, -14.0 + fl) * big, wc + vec2(-11.0 * dir, 4.0) * big];
         let w2 = [wc, wc + vec2(-20.0 * dir, 2.0 - fl * 0.6) * big, wc + vec2(-9.0 * dir, 12.0) * big];
         ink_poly(&w1, lw * 0.85, ink, Some(light), seed + 71);
@@ -57,91 +133,121 @@ pub fn unit_doodle(id: UnitId, tier: usize, enemy: bool, feet: Vec2, s: f32, t: 
     match id {
         UnitId::Warrior => {
             // legs + torso
-            leg(-2.0, -16.0, -7.0, 0.0);
-            leg(2.0, -16.0, 7.0, 0.0);
-            limb(c + vec2(0.0, -16.0) * big, c + vec2(0.0, -31.0) * big, 3.4 * big, ink);
+            leg(-2.0, -16.0, leg_l.x, leg_l.y);
+            leg(2.0, -16.0, leg_r.x, leg_r.y);
+            limb(c + vec2(0.0, -16.0) * big, c + vec2(lean, -31.0 * big), 3.4 * big, ink);
             // tunic
-            let tunic = [c + vec2(-7.0, -31.0) * big, c + vec2(7.0, -31.0) * big, c + vec2(8.5, -15.0) * big, c + vec2(-8.5, -15.0) * big];
+            let tunic = [
+                c + vec2(-7.0 * big + lean, -31.0 * big),
+                c + vec2(7.0 * big + lean, -31.0 * big),
+                c + vec2(8.5 * big, -15.0 * big),
+                c + vec2(-8.5 * big, -15.0 * big),
+            ];
             ink_poly(&tunic, lw, ink, Some(fill), seed + 3);
-            head(c + vec2(0.0, -42.0) * big, 9.5 * big, light, 11);
+            head(c + vec2(lean, -42.0 * big), 9.5 * big, light, 11);
             if tier == 0 {
                 // sword
-                let hand = c + vec2(9.0, -27.0) * big;
-                limb(c + vec2(2.0, -30.0) * big, hand, 2.4 * big, ink);
-                limb(hand, hand + vec2(6.0, -22.0) * big * dir, 3.0 * big, ink);
+                let hand = c + vec2(9.0 * big + lean, -27.0 * big);
+                let weap_ang: f32 = if swing > 0.18 { -1.6 } else if swing > 0.09 { 0.45 } else { -0.9 };
+                let tip = hand + vec2(weap_ang.cos() * 22.0 * dir, weap_ang.sin() * 22.0) * big;
+                limb(c + vec2(2.0 * big + lean, -30.0 * big), hand, 2.4 * big, ink);
+                limb(hand, tip, 3.0 * big, ink);
                 limb(hand + vec2(-4.0, -1.0) * big, hand + vec2(4.0, 2.0) * big, 2.2 * big, ink);
+                if slash_prog > 0.0 {
+                    slash_arc(c + vec2(12.0 * dir, -26.0) * big, 24.0 * big, dir, slash_prog, with_alpha(PAPER_CARD, 0.85));
+                }
             } else if tier == 1 {
                 // spear
-                let hand = c + vec2(8.0, -28.0) * big;
-                limb(c + vec2(2.0, -30.0) * big, hand, 2.4 * big, ink);
-                let tip = hand + vec2(22.0 * dir, -26.0) * big;
+                let hand = c + vec2(8.0 * big + lean, -28.0 * big);
+                limb(c + vec2(2.0 * big + lean, -30.0 * big), hand, 2.4 * big, ink);
+                let thrust = if swing > 0.09 && swing <= 0.18 { 10.0 * dir } else { 0.0 };
+                let tip = hand + vec2(24.0 * dir + thrust, -20.0) * big;
                 limb(hand + vec2(-8.0, 6.0) * big * dir, tip, 2.4 * big, ink);
                 let t1 = tip;
                 let t2 = tip + vec2(-7.0, 1.0) * big * dir;
                 let t3 = tip + vec2(0.0, 6.0) * big;
                 poly_fill(&[t1 + vec2(5.0 * dir, -6.0) * big, t2, t3], ink);
             } else {
-                // Robin Hood: bow + arrow
-                let a = vec2(11.0 * dir, -20.0) * big;
-                let b = vec2(11.0 * dir, -46.0) * big;
-                let mid = vec2(23.0 * dir, -33.0) * big;
-                limb(c + vec2(2.0, -30.0) * big, c + a, 2.2 * big, ink);
-                ink_stroke(c + a, c + mid, lw, C_GOLD_DARK, seed + 5);
-                ink_stroke(c + mid, c + b, lw, C_GOLD_DARK, seed + 6);
-                // string
-                draw_line(c.x + a.x, c.y + a.y, c.x + b.x, c.y + b.y, 1.0 * big, with_alpha(ink, 0.7));
-                // arrow
-                limb(c + vec2(4.0, -33.0) * big, c + vec2(26.0, -33.0) * big * vec2(dir, 1.0), 2.0 * big, ink);
-                // quiver
-                ink_box(Rect::new(c.x - 12.0 * big, c.y - 34.0 * big, 5.0 * big, 14.0 * big), C_GOLD_DARK, ink, 1.6 * big, seed + 9);
+                // Shield Knight: chunky kite shield in front + broadsword + plumed helm
+                let sh_x = c.x + 12.0 * dir * big;
+                let sh_y = c.y - 24.0 * big;
+                let shield = [
+                    vec2(sh_x - 6.0 * dir * big, sh_y - 12.0 * big),
+                    vec2(sh_x + 7.0 * dir * big, sh_y - 12.0 * big),
+                    vec2(sh_x + 6.0 * dir * big, sh_y + 4.0 * big),
+                    vec2(sh_x + 0.5 * dir * big, sh_y + 13.0 * big),
+                    vec2(sh_x - 6.0 * dir * big, sh_y + 4.0 * big),
+                ];
+                ink_poly(&shield, lw, ink, Some(if enemy { tint(fill, 0.25) } else { C_BLUE }), seed + 8);
+                draw_line(sh_x, sh_y - 9.0 * big, sh_x, sh_y + 8.0 * big, 2.0 * big, C_GOLD);
+                draw_line(sh_x - 4.0 * big, sh_y - 2.0 * big, sh_x + 4.0 * big, sh_y - 2.0 * big, 2.0 * big, C_GOLD);
+                // broadsword raised
+                let hand = c + vec2(-8.0 * dir * big, -28.0 * big);
+                let s_ang: f32 = if swing > 0.18 { -2.2 } else if swing > 0.09 { -0.1 } else { -1.3 };
+                let tip = hand + vec2(s_ang.cos() * 26.0 * dir, s_ang.sin() * 26.0) * big;
+                limb(hand, tip, 3.6 * big, ink);
+                // plume
+                let hc = c + vec2(lean, -42.0 * big);
+                let plume = [hc + vec2(-2.0 * dir, -10.0) * big, hc + vec2(-12.0 * dir, -20.0) * big, hc + vec2(-1.0 * dir, -14.0) * big];
+                ink_poly(&plume, 1.5 * big, ink, Some(C_RED), seed + 9);
+                if slash_prog > 0.0 {
+                    slash_arc(c + vec2(15.0 * dir, -28.0) * big, 30.0 * big, dir, slash_prog, with_alpha(C_GOLD, 0.85));
+                }
             }
             if tier >= 1 {
                 // helmet band
-                draw_rectangle(c.x - 8.5 * big, c.y - 48.5 * big, 17.0 * big, 3.2 * big, ink);
+                draw_rectangle(c.x - 8.5 * big + lean, c.y - 48.5 * big, 17.0 * big, 3.2 * big, ink);
             }
         }
         UnitId::Ninja => {
-            leg(-2.0, -14.0, -6.0, 0.0);
-            leg(2.0, -14.0, 7.0, 0.0);
-            limb(c + vec2(-1.0, -14.0) * big, c + vec2(dir * 3.0, -29.0) * big, 3.0 * big, ink);
+            leg(-2.0, -14.0, leg_l.x * 1.15, leg_l.y);
+            leg(2.0, -14.0, leg_r.x * 1.15, leg_r.y);
+            limb(c + vec2(-1.0, -14.0) * big, c + vec2(dir * 3.0 * big + lean, -29.0 * big), 3.0 * big, ink);
             let tunic = [
-                c + vec2(-7.0, -30.0) * big,
-                c + vec2(6.0, -30.0) * big,
-                c + vec2(7.5, -13.0) * big,
-                c + vec2(-7.5, -13.0) * big,
+                c + vec2(-7.0 * big + lean, -30.0 * big),
+                c + vec2(6.0 * big + lean, -30.0 * big),
+                c + vec2(7.5 * big, -13.0 * big),
+                c + vec2(-7.5 * big, -13.0 * big),
             ];
             ink_poly(&tunic, lw, ink, Some(fill), seed + 4);
             // head with mask + headband
-            let hc = c + vec2(dir * 3.0, -40.0) * big;
+            let hc = c + vec2(dir * 3.0 * big + lean, -40.0 * big);
             head(hc, 8.8 * big, fill, 12);
             draw_rectangle(hc.x - 9.4 * big, hc.y - 4.2 * big, 18.8 * big, 3.6 * big, ink);
-            // headband tails
-            limb(hc + vec2(-9.0 * dir, -2.0) * big, hc + vec2(-18.0 * dir, 3.0) * big, 2.0 * big, C_RED);
-            limb(hc + vec2(-9.0 * dir, -1.0) * big, hc + vec2(-16.0 * dir, -5.0) * big, 2.0 * big, C_RED);
-            // katana / shuriken
-            if tier == 0 {
-                let hand = c + vec2(9.0, -26.0) * big;
-                limb(c + vec2(1.0, -28.0) * big, hand, 2.2 * big, ink);
-                limb(hand, hand + vec2(16.0 * dir, -14.0) * big, 2.4 * big, ink);
-            } else {
-                let hand = c + vec2(11.0, -30.0) * big;
-                star(hand, 6.0 * big, ink, seed + 21);
-                if tier >= 2 {
-                    // flame aura
-                    let fp = [c + vec2(-5.0, -52.0) * big, c + vec2(0.0, -66.0) * big, c + vec2(6.0, -52.0) * big];
-                    poly_fill(&fp, Color::new(0.98, 0.55, 0.15, 0.9));
-                    let fp2 = [c + vec2(-2.0, -52.0) * big, c + vec2(1.0, -60.0) * big, c + vec2(4.0, -52.0) * big];
-                    poly_fill(&fp2, Color::new(0.99, 0.85, 0.3, 0.95));
-                }
+            // fluttering headband tails
+            let flutter = (t * 14.0 + phase * 5.0).sin() * 3.5 * big;
+            limb(hc + vec2(-9.0 * dir, -2.0) * big, hc + vec2(-20.0 * dir * big, 3.0 * big + flutter), 2.0 * big, C_RED);
+            limb(hc + vec2(-9.0 * dir, -1.0) * big, hc + vec2(-18.0 * dir * big, -5.0 * big - flutter * 0.7), 2.0 * big, C_RED);
+            // katana through all tiers (Storm Ninja gets twin flame blades)
+            let hand = c + vec2(9.0 * big + lean, -26.0 * big);
+            let k_ang: f32 = if swing > 0.18 { -2.0 } else if swing > 0.09 { 0.35 } else { -0.75 };
+            let tip = hand + vec2(k_ang.cos() * 22.0 * dir, k_ang.sin() * 22.0) * big;
+            limb(c + vec2(1.0 * big + lean, -28.0 * big), hand, 2.2 * big, ink);
+            limb(hand, tip, 2.4 * big, ink);
+            if tier >= 2 {
+                // flame aura on Storm Ninja
+                let fp = [c + vec2(-5.0, -52.0) * big, c + vec2(0.0, -66.0) * big, c + vec2(6.0, -52.0) * big];
+                poly_fill(&fp, Color::new(0.98, 0.55, 0.15, 0.9));
+                let fp2 = [c + vec2(-2.0, -52.0) * big, c + vec2(1.0, -60.0) * big, c + vec2(4.0, -52.0) * big];
+                poly_fill(&fp2, Color::new(0.99, 0.85, 0.3, 0.95));
+            }
+            if slash_prog > 0.0 {
+                let col = if tier >= 1 { Color::new(1.0, 0.55, 0.18, 0.9) } else { with_alpha(INK, 0.8) };
+                slash_arc(c + vec2(12.0 * dir, -26.0) * big, 22.0 * big, dir, slash_prog, col);
             }
         }
         UnitId::Gunner => {
-            leg(-2.0, -15.0, -7.0, 0.0);
-            leg(2.0, -15.0, 7.0, 0.0);
-            limb(c + vec2(0.0, -15.0) * big, c + vec2(0.0, -30.0) * big, 3.2 * big, ink);
-            let tunic = [c + vec2(-7.0, -30.0) * big, c + vec2(7.0, -30.0) * big, c + vec2(8.0, -14.0) * big, c + vec2(-8.0, -14.0) * big];
+            leg(-2.0, -15.0, leg_l.x, leg_l.y);
+            leg(2.0, -15.0, leg_r.x, leg_r.y);
+            limb(c + vec2(0.0, -15.0) * big, c + vec2(lean, -30.0 * big), 3.2 * big, ink);
+            let tunic = [
+                c + vec2(-7.0 * big + lean, -30.0 * big),
+                c + vec2(7.0 * big + lean, -30.0 * big),
+                c + vec2(8.0 * big, -14.0 * big),
+                c + vec2(-8.0 * big, -14.0 * big),
+            ];
             ink_poly(&tunic, lw, ink, Some(fill), seed + 4);
-            let hc = c + vec2(0.0, -41.0) * big;
+            let hc = c + vec2(lean, -41.0 * big);
             head(hc, 9.0 * big, light, 14);
             // helmet dome
             let dome = [
@@ -151,9 +257,9 @@ pub fn unit_doodle(id: UnitId, tier: usize, enemy: bool, feet: Vec2, s: f32, t: 
                 hc + vec2(10.0, -2.0) * big,
             ];
             ink_poly(&dome, lw, ink, Some(if tier >= 2 { C_GOLD_DARK } else { fill }), seed + 15);
-            // gun
-            let gy = -27.0;
-            let bx = c + vec2(2.0 * dir, gy) * big;
+            // gun with kickback recoil
+            let recoil = if swing > 0.12 { -3.8 * dir * big } else { 0.0 };
+            let bx = c + vec2(2.0 * dir * big + lean + recoil, -27.0 * big);
             let len = if tier == 0 { 22.0 } else if tier == 1 { 30.0 } else { 34.0 };
             if tier >= 2 {
                 // gatling: three barrels + drum
@@ -172,27 +278,41 @@ pub fn unit_doodle(id: UnitId, tier: usize, enemy: bool, feet: Vec2, s: f32, t: 
             }
         }
         UnitId::Cannon => {
-            // wheel
+            // rotating wheel
             let wc = c + vec2(0.0, -11.0) * big;
             filled_circle(wc, 10.5 * big, fill, seed + 8);
             ink_circle(wc, 10.5 * big, lw, ink, seed + 9);
+            let wheel_ang = (pose.walk_dist / 10.5) * dir;
+            for k in 0..4 {
+                let a = wheel_ang + k as f32 * std::f32::consts::FRAC_PI_2;
+                draw_line(
+                    wc.x,
+                    wc.y,
+                    wc.x + a.cos() * 9.0 * big,
+                    wc.y + a.sin() * 9.0 * big,
+                    1.6 * big,
+                    with_alpha(ink, 0.65),
+                );
+            }
             draw_circle(wc.x, wc.y, 2.6 * big, ink);
-            // barrel
+            // barrel recoil on firing
+            let recoil = if swing > 0.10 { -5.0 * dir * big } else { 0.0 };
             if tier == 0 {
-                let b0 = c + vec2(-8.0 * dir, -22.0) * big;
-                let b1 = c + vec2(26.0 * dir, -30.0) * big;
+                let b0 = c + vec2(-8.0 * dir * big + recoil, -22.0 * big);
+                let b1 = c + vec2(26.0 * dir * big + recoil, -30.0 * big);
                 limb(b0, b1, 9.0 * big, ink);
                 limb(b0 + vec2(2.0 * dir, -3.0) * big, b1 + vec2(-2.0 * dir, -3.0) * big, 3.0 * big, tint(fill, 0.4));
                 draw_circle(b1.x, b1.y, 6.2 * big, ink);
             } else {
-                // mortar: fat tube leaning up
-                let base = c + vec2(0.0, -14.0) * big;
-                let top = c + vec2((if tier >= 2 { 16.0 } else { 12.0 }) * dir, -46.0) * big;
-                limb(base, top, (if tier >= 2 { 13.0 } else { 11.0 }) * big, fill);
-                limb(base, top, 2.0 * big, ink);
+                // mortar: fat tube leaning up with bold outer outline
+                let base = c + vec2(recoil * 0.4, -14.0 * big);
+                let top = c + vec2((if tier >= 2 { 16.0 } else { 12.0 }) * dir * big + recoil, -46.0 * big);
+                let tube_w = (if tier >= 2 { 15.0 } else { 13.0 }) * big;
+                limb(base, top, tube_w + 4.0 * big, ink);
+                limb(base, top, tube_w, if enemy { fill } else { Color::new(0.76, 0.76, 0.80, 1.0) });
                 draw_circle(base.x, base.y, 8.0 * big, ink);
                 draw_circle(top.x, top.y, (if tier >= 2 { 8.5 } else { 7.5 }) * big, ink);
-                draw_circle(top.x, top.y, (if tier >= 2 { 5.5 } else { 4.8 }) * big, fill);
+                draw_circle(top.x, top.y, (if tier >= 2 { 5.2 } else { 4.5 }) * big, Color::new(0.22, 0.22, 0.26, 1.0));
             }
             // crew head peeking
             let hc = c + vec2(-14.0 * dir, -26.0) * big;
@@ -225,11 +345,13 @@ pub fn unit_doodle(id: UnitId, tier: usize, enemy: bool, feet: Vec2, s: f32, t: 
             ink_circle(orb, 5.6 * big, 1.8 * big, ink, seed + 26);
         }
         UnitId::Angel => {
-            // wings behind
+            // asymmetric wing flap
             let wc = c + vec2(-4.0 * dir, -34.0) * big;
+            let raw_f = (t * 9.5 + phase * 6.0).sin();
+            let fl = if raw_f < 0.0 { raw_f * 10.0 } else { raw_f * 5.0 };
             let spread = if tier >= 2 { 26.0 } else if tier == 1 { 22.0 } else { 17.0 };
-            let w1 = [wc, wc + vec2(-spread * dir, -16.0) * big, wc + vec2(-spread * 0.55 * dir, 2.0) * big];
-            let w2 = [wc, wc + vec2(-spread * dir, 4.0) * big, wc + vec2(-spread * 0.5 * dir, 12.0) * big];
+            let w1 = [wc, wc + vec2(-spread * dir, -16.0 + fl) * big, wc + vec2(-spread * 0.55 * dir, 2.0 + fl * 0.3) * big];
+            let w2 = [wc, wc + vec2(-spread * dir, 4.0 - fl * 0.5) * big, wc + vec2(-spread * 0.5 * dir, 12.0) * big];
             ink_poly(&w1, lw * 0.85, ink, Some(light), seed + 27);
             ink_poly(&w2, lw * 0.85, ink, Some(light), seed + 28);
             // robe
@@ -245,9 +367,9 @@ pub fn unit_doodle(id: UnitId, tier: usize, enemy: bool, feet: Vec2, s: f32, t: 
             ink_circle(orb, 4.6 * big, 1.8 * big, ink, seed + 33);
         }
         UnitId::Golem => {
-            // legs
-            limb(c + vec2(-8.0, -12.0) * big, c + vec2(-11.0, 0.0) * big, 7.0 * big, ink);
-            limb(c + vec2(8.0, -12.0) * big, c + vec2(11.0, 0.0) * big, 7.0 * big, ink);
+            // stomping legs
+            limb(c + vec2(-8.0, -12.0) * big, c + vec2(-10.0 + stride * 6.0, -(stride.max(0.0)) * 2.5) * big, 7.0 * big, ink);
+            limb(c + vec2(8.0, -12.0) * big, c + vec2(10.0 - stride * 6.0, -((-stride).max(0.0)) * 2.5) * big, 7.0 * big, ink);
             // body block
             let body = [
                 c + vec2(-17.0, -46.0) * big,
@@ -287,8 +409,8 @@ pub fn unit_doodle(id: UnitId, tier: usize, enemy: bool, feet: Vec2, s: f32, t: 
             }
         }
         UnitId::Goblin => {
-            leg(-3.0, -10.0, -8.0, 0.0);
-            leg(3.0, -10.0, 8.0, 0.0);
+            leg(-3.0, -10.0, leg_l.x * 1.1, leg_l.y);
+            leg(3.0, -10.0, leg_r.x * 1.1, leg_r.y);
             // hunched body
             let body = [
                 c + vec2(-13.0, -30.0) * big,
@@ -355,11 +477,11 @@ pub fn unit_portrait(id: UnitId, level: u8, enemy: bool, cell: Rect, t: f32, dim
     if dimmed {
         // desaturated look: draw grey silhouette
         let flying = crate::data::units::flying_at(id, level.max(1));
-        unit_doodle(id, tier, enemy, feet, scale, t, id.index() as f32, 0.0, false, flying);
+        unit_doodle(id, tier, enemy, feet, scale, t, id.index() as f32, 0.0, false, flying, DoodlePose { in_ui: true, ..Default::default() });
         draw_rectangle(cell.x, cell.y, cell.w, cell.h, with_alpha(PAPER, 0.62));
     } else {
         let flying = crate::data::units::flying_at(id, level.max(1));
-        unit_doodle(id, tier, enemy, feet, scale, t, id.index() as f32, 0.0, false, flying);
+        unit_doodle(id, tier, enemy, feet, scale, t, id.index() as f32, 0.0, false, flying, DoodlePose { in_ui: true, ..Default::default() });
     }
 }
 

@@ -486,7 +486,7 @@ mod tests {
         p.gems = 1;
         p.try_upgrade_unit(UnitId::Warrior).unwrap();
         assert_eq!(p.level(UnitId::Warrior), 10);
-        assert_eq!(p.unit_title(UnitId::Warrior), "Robin Hood");
+        assert_eq!(p.unit_title(UnitId::Warrior), "Shield Knight");
         assert!(p.next_unit_upgrade(UnitId::Warrior).is_none());
     }
 

@@ -81,7 +81,7 @@ impl Battle {
             if u.x < BOW_X + 30.0 || u.x > self.bow.max_x {
                 continue;
             }
-            let h = (u.body_h() * 0.55).max(18.0);
+            let h = u.altitude() + (u.body_h() * 0.55).max(18.0);
             // Prefer the enemy closest to our tower (the biggest threat).
             if best.map_or(true, |b| u.x < b.x) {
                 best = Some(AimPoint { id: u.id, x: u.x, h });
@@ -138,11 +138,14 @@ impl Battle {
             HitUnit { id: u32, dmg: f32, x: f32, h: f32, splash: f32 },
             HitTower { dmg: f32 },
         }
-        let bodies: Vec<(u32, f32, f32)> = self
+        let bodies: Vec<(u32, f32, f32, f32)> = self
             .units
             .iter()
             .filter(|u| u.team == Team::Enemy && !u.dead)
-            .map(|u| (u.id, u.x, u.body_h() + 10.0))
+            .map(|u| {
+                let base = u.altitude();
+                (u.id, u.x, base, base + u.body_h() + 10.0)
+            })
             .collect();
         let mut acts: Vec<Act> = Vec::new();
         for a in self.arrows.iter_mut() {
@@ -155,11 +158,11 @@ impl Battle {
             a.vh -= BOW_GRAVITY * dt;
 
             let mut hit: Option<(u32, f32)> = None;
-            for (id, ux, top) in bodies.iter() {
+            for (id, ux, base, top) in bodies.iter() {
                 if a.hit.contains(id) {
                     continue;
                 }
-                if (ux - a.x).abs() <= 20.0 && a.h >= -2.0 && a.h <= *top {
+                if (ux - a.x).abs() <= 20.0 && a.h >= *base - 4.0 && a.h <= *top {
                     hit = Some((*id, *ux));
                     break;
                 }

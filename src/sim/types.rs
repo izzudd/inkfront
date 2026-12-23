@@ -11,7 +11,7 @@ pub const TOWER_HALF_W: f32 = 44.0;
 pub const PLAYER_FRONT: f32 = PLAYER_TOWER_X + TOWER_HALF_W;
 pub const ENEMY_FRONT: f32 = ENEMY_TOWER_X - TOWER_HALF_W;
 pub const LANES: usize = 5;
-pub const LANE_SPREAD: f32 = 13.0;
+pub const LANE_SPREAD: f32 = 5.5;
 pub const MAX_ALIVE_PLAYER: usize = 48;
 pub const MAX_STEP: f32 = 1.0 / 60.0;
 pub const GLOBAL_LOCK: f32 = 0.10;
@@ -22,6 +22,8 @@ pub const BOW_X: f32 = 146.0;
 pub const BOW_H: f32 = 196.0;
 pub const BOW_ARROW_SPEED: f32 = 620.0;
 pub const BOW_GRAVITY: f32 = 520.0;
+/// Screen height above the ground lane for flying units.
+pub const FLY_ALTITUDE: f32 = 80.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Team {
@@ -71,6 +73,9 @@ pub enum SimEvent {
     MeteorImpact { x: f32, splash: f32 },
     Frost { x: f32, h: f32 },
     Gust { x: f32, h: f32 },
+    FlaskImpact { x: f32, h: f32, splash: f32 },
+    MeleeSlash { x: f32, lane: u8, altitude: f32, dir: f32, heavy: bool },
+    MuzzleFlash { x: f32, h: f32, dir: f32 },
     StatueUpgraded { level: u8 },
     FrenzyStarted,
     Outcome(Outcome),

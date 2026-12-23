@@ -16,7 +16,16 @@ LIBGL_ALWAYS_SOFTWARE=1 INKFONT_SHOT="$NAME" INKFONT_SAVE_DIR=/tmp/inkfront_shot
   "$ROOT/target/release/inkfront" >"/tmp/ink_shot_$NAME.log" 2>&1 &
 APP=$!
 sleep 4.5
-ffmpeg -loglevel error -y -f x11grab -video_size 1280x720 -draw_mouse 0 -i "$DISPLAY.0" -frames:v 1 "$OUT"
+if command -v ffmpeg >/dev/null 2>&1; then
+  ffmpeg -loglevel error -y -f x11grab -video_size 1280x720 -draw_mouse 0 -i "$DISPLAY.0" -frames:v 1 "$OUT"
+elif command -v import >/dev/null 2>&1; then
+  import -window root "$OUT"
+else
+  echo "error: need ffmpeg or ImageMagick import to capture screenshots" >&2
+  kill "$APP" 2>/dev/null
+  wait "$APP" 2>/dev/null
+  exit 1
+fi
 kill "$APP" 2>/dev/null
 wait "$APP" 2>/dev/null
 echo "$OUT"

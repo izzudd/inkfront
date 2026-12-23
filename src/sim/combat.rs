@@ -29,8 +29,13 @@ impl Battle {
                 if gap > 0.0 {
                     let step = (speed * dt).min(gap);
                     self.units[i].x = (x + (tx - x).signum() * step).clamp(PLAYER_FRONT, ENEMY_FRONT);
-                } else if ready {
-                    self.perform_attack(i, Some(tid), false);
+                    self.units[i].walk_dist += step;
+                    self.units[i].is_moving = true;
+                } else {
+                    self.units[i].is_moving = false;
+                    if ready {
+                        self.perform_attack(i, Some(tid), false);
+                    }
                 }
                 continue;
             }
@@ -38,6 +43,7 @@ impl Battle {
             if let Some(tid) = target {
                 self.units[i].target = Some(tid);
                 self.units[i].tower_target = false;
+                self.units[i].is_moving = false;
                 if ready {
                     self.perform_attack(i, Some(tid), false);
                 }
@@ -47,6 +53,7 @@ impl Battle {
                 if dist <= range {
                     self.units[i].target = None;
                     self.units[i].tower_target = true;
+                    self.units[i].is_moving = false;
                     if ready {
                         self.perform_attack(i, None, true);
                     }
@@ -55,9 +62,16 @@ impl Battle {
                     self.units[i].tower_target = false;
                     let step = (speed * dt).min(dist);
                     self.units[i].x = (x + team.dir() * step).clamp(PLAYER_FRONT, ENEMY_FRONT);
+                    self.units[i].walk_dist += step;
+                    self.units[i].is_moving = true;
                 }
             }
         }
+    }
+
+    #[inline]
+    fn can_target(attacker: &super::unit::Unit, victim: &super::unit::Unit) -> bool {
+        (victim.flying && attacker.can_hit_air) || (!victim.flying && attacker.can_hit_ground)
     }
 
     /// Raiders (Ninja, Angel) skip past the front line to reach enemy ranged units within
@@ -71,28 +85,29 @@ impl Battle {
         let reach = range + RAIDER_DIVE_REACH;
         let mut best: Option<(f32, u32, f32)> = None;
         for u in self.units.iter() {
-            if u.team != opp || u.dead || u.range < 90.0 {
+            if u.team != opp || u.dead || u.range < 90.0 || !Self::can_target(me, u) {
                 continue;
             }
             let d = (u.x - me.x).abs();
-            if d <= reach && best.map_or(true, |(bd, _, _)| d < bd) {
+            if d >= me.min_range && d <= reach && best.map_or(true, |(bd, _, _)| d < bd) {
                 best = Some((d, u.id, u.x));
             }
         }
         best.map(|(_, id, x)| (x, id))
     }
 
-    /// Nearest living opponent within `range` on the lane axis.
+    /// Nearest living opponent within `[min_range, range]` that this unit can target.
     pub(crate) fn nearest_enemy(&self, i: usize, range: f32) -> Option<u32> {
         let me = &self.units[i];
         let opp = me.team.opponent();
+        let min_r = me.min_range;
         let mut best: Option<(f32, u32)> = None;
         for u in self.units.iter() {
-            if u.team != opp || u.dead {
+            if u.team != opp || u.dead || !Self::can_target(me, u) {
                 continue;
             }
             let d = (u.x - me.x).abs();
-            if d <= range && best.map_or(true, |(bd, _)| d < bd) {
+            if d >= min_r && d <= range && best.map_or(true, |(bd, _)| d < bd) {
                 best = Some((d, u.id));
             }
         }
@@ -109,29 +124,35 @@ impl Battle {
         let chill = if self.units[i].chill_t > 0.0 { self.units[i].chill_pct } else { 0.0 };
         let interval = self.units[i].atk_interval / (1.0 - chill).max(0.3);
         let x = self.units[i].x;
+        let lane = self.units[i].lane;
+        let alt = self.units[i].altitude();
+        let can_hit_air = self.units[i].can_hit_air;
+        let can_hit_ground = self.units[i].can_hit_ground;
         let effect = self.units[i].effect;
         let pierce = self.units[i].pierce;
         let dir = team.dir();
-        self.units[i].swing = 0.22;
+        self.units[i].swing = 0.26;
         self.units[i].atk_cd = interval;
 
         match attack {
             AttackKind::Melee => {
+                self.events.push(SimEvent::MeleeSlash {
+                    x: x + dir * 18.0,
+                    lane,
+                    altitude: alt,
+                    dir,
+                    heavy: dmg >= 18.0 || splash > 0.0,
+                });
                 if tower {
                     self.damage_tower(team.opponent(), dmg * tower_mult, DamageSource::Unit);
                 } else if let Some(tid) = target {
                     if splash > 0.0 {
                         if let Some(ti) = self.unit_index(tid) {
                             let tx = self.units[ti].x;
-                            self.splash_with_effect(team, tx, splash, dmg, effect, dir);
+                            self.splash_with_effect(team, tx, splash, dmg, effect, dir, can_hit_air, can_hit_ground);
                         }
                     } else {
-                        // Flying targets are harder to hit with a hand weapon.
-                        let mult = match self.unit_index(tid) {
-                            Some(ti) if self.units[ti].flying => 0.75,
-                            _ => 1.0,
-                        };
-                        self.damage_unit_by_id(tid, dmg * mult, DamageSource::Unit);
+                        self.damage_unit_by_id(tid, dmg, DamageSource::Unit);
                         if effect.is_some() {
                             self.apply_effect_to_id(tid, effect, dir);
                         }
@@ -139,15 +160,22 @@ impl Battle {
                 }
             }
             _ => {
-                let tx = if tower {
-                    tower_front(team.opponent())
+                let (tx, th) = if tower {
+                    (tower_front(team.opponent()), 36.0)
                 } else {
                     match target.and_then(|t| self.unit_index(t)) {
-                        Some(ti) => self.units[ti].x,
+                        Some(ti) => (self.units[ti].x, self.units[ti].altitude() + 26.0),
                         None => return,
                     }
                 };
-                self.launch_shot(team, attack, x, target, tower, tx, dmg, splash, tower_mult, effect, pierce);
+                if matches!(attack, AttackKind::Bullet) {
+                    self.events.push(SimEvent::MuzzleFlash {
+                        x: x + dir * 24.0,
+                        h: alt + 30.0,
+                        dir,
+                    });
+                }
+                self.launch_shot(team, attack, x, alt, target, tower, tx, th, dmg, splash, tower_mult, effect, pierce, can_hit_air, can_hit_ground);
             }
         }
     }
@@ -200,7 +228,8 @@ impl Battle {
             }
             Effect::Knock { px } => {
                 let u = &mut self.units[idx];
-                u.x = (u.x + dir * px).clamp(PLAYER_FRONT, ENEMY_FRONT);
+                let mult = if u.flying { 2.0 } else { 1.0 };
+                u.x = (u.x + dir * px * mult).clamp(PLAYER_FRONT, ENEMY_FRONT);
             }
         }
     }
@@ -211,14 +240,28 @@ impl Battle {
         }
     }
 
-    /// Splash damage that also carries the attacker's status effect.
-    pub(crate) fn splash_with_effect(&mut self, attacker_team: Team, x: f32, radius: f32, amount: f32, effect: Effect, dir: f32) {
+    /// Splash damage that respects air/ground targeting and carries status effects.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn splash_with_effect(
+        &mut self,
+        attacker_team: Team,
+        x: f32,
+        radius: f32,
+        amount: f32,
+        effect: Effect,
+        dir: f32,
+        can_hit_air: bool,
+        can_hit_ground: bool,
+    ) {
         let opp = attacker_team.opponent();
         let victims: Vec<usize> = self
             .units
             .iter()
             .enumerate()
-            .filter(|(_, u)| u.team == opp && !u.dead && (u.x - x).abs() <= radius)
+            .filter(|(_, u)| {
+                let domain_ok = (u.flying && can_hit_air) || (!u.flying && can_hit_ground);
+                u.team == opp && !u.dead && domain_ok && (u.x - x).abs() <= radius
+            })
             .map(|(i, _)| i)
             .collect();
         for i in victims {
@@ -319,5 +362,80 @@ impl Battle {
             self.outcome = Some(o);
             self.events.push(SimEvent::Outcome(o));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::data::units::UnitId;
+    use crate::sim::BattleConfig;
+
+    fn cfg() -> BattleConfig {
+        BattleConfig::for_stage(1)
+    }
+
+    #[test]
+    fn ground_melee_ignores_flying_units() {
+        let mut b = Battle::new(cfg());
+        let w_id = b.spawn_unit(Team::Player, UnitId::Warrior, 1, 1.0, 1.0);
+        let a_id = b.spawn_unit(Team::Enemy, UnitId::Angel, 1, 1.0, 1.0);
+        let w_idx = b.units.iter().position(|u| u.id == w_id).unwrap();
+        let a_idx = b.units.iter().position(|u| u.id == a_id).unwrap();
+        b.units[w_idx].x = 500.0;
+        b.units[a_idx].x = 510.0;
+        assert_eq!(b.nearest_enemy(w_idx, b.units[w_idx].range), None);
+        assert_eq!(b.nearest_enemy(a_idx, b.units[a_idx].range), Some(w_id));
+    }
+
+    #[test]
+    fn cannon_has_min_range_and_misses_fliers() {
+        let mut b = Battle::new(cfg());
+        let c_id = b.spawn_unit(Team::Player, UnitId::Cannon, 1, 1.0, 1.0);
+        let g_id = b.spawn_unit(Team::Enemy, UnitId::Warrior, 1, 1.0, 1.0);
+        let a_id = b.spawn_unit(Team::Enemy, UnitId::Angel, 1, 1.0, 1.0);
+        let c_idx = b.units.iter().position(|u| u.id == c_id).unwrap();
+        let g_idx = b.units.iter().position(|u| u.id == g_id).unwrap();
+        let a_idx = b.units.iter().position(|u| u.id == a_id).unwrap();
+        b.units[c_idx].x = 400.0;
+        b.units[g_idx].x = 440.0; // inside 70px blind spot
+        b.units[a_idx].x = 520.0; // flying target
+        assert_eq!(b.nearest_enemy(c_idx, b.units[c_idx].range), None);
+        let hp_g_before = b.units[g_idx].hp;
+        let hp_a_before = b.units[a_idx].hp;
+        b.splash_with_effect(Team::Player, 480.0, 80.0, 20.0, Effect::None, 1.0, false, true);
+        assert!(b.units.iter().find(|u| u.id == g_id).unwrap().hp < hp_g_before);
+        assert!((b.units.iter().find(|u| u.id == a_id).unwrap().hp - hp_a_before).abs() < 0.01);
+    }
+
+    #[test]
+    fn wind_knockback_pushes_fliers_twice_as_far() {
+        let mut b = Battle::new(cfg());
+        let g_id = b.spawn_unit(Team::Enemy, UnitId::Warrior, 1, 1.0, 1.0);
+        let a_id = b.spawn_unit(Team::Enemy, UnitId::Angel, 1, 1.0, 1.0);
+        let g_idx = b.units.iter().position(|u| u.id == g_id).unwrap();
+        let a_idx = b.units.iter().position(|u| u.id == a_id).unwrap();
+        b.units[g_idx].x = 500.0;
+        b.units[a_idx].x = 500.0;
+        b.apply_effect_idx(g_idx, Effect::Knock { px: 40.0 }, 1.0);
+        b.apply_effect_idx(a_idx, Effect::Knock { px: 40.0 }, 1.0);
+        assert!((b.units[g_idx].x - 540.0).abs() < 0.01);
+        assert!((b.units[a_idx].x - 580.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn gunner_targets_and_damages_fliers_at_altitude() {
+        let mut b = Battle::new(cfg());
+        let g_id = b.spawn_unit(Team::Player, UnitId::Gunner, 1, 1.0, 1.0);
+        let a_id = b.spawn_unit(Team::Enemy, UnitId::Angel, 1, 1.0, 1.0);
+        let g_idx = b.units.iter().position(|u| u.id == g_id).unwrap();
+        let a_idx = b.units.iter().position(|u| u.id == a_id).unwrap();
+        b.units[g_idx].x = 300.0;
+        b.units[a_idx].x = 420.0;
+        assert_eq!(b.nearest_enemy(g_idx, b.units[g_idx].range), Some(a_id));
+        let hp_before = b.units[a_idx].hp;
+        b.simulate(3.0);
+        let hp_after = b.units.iter().find(|u| u.id == a_id).map(|u| u.hp).unwrap_or(0.0);
+        assert!(hp_after < hp_before);
     }
 }

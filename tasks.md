@@ -110,3 +110,16 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done & verified
 - [x] ReferenceBot plays a role-based policy (counters, tank + damage behind, banking, statue)
 - [x] tests/balance.rs: matrix targets at levels 1/5/10 + campaign bands (all green, 51 tests total)
 - [x] Campaign after: 25/25 at 6 attempts (avg 1.55); 40/40 at 8 attempts (avg 1.32); maxed wall 70
+## P11 — Abilities, shots, flying (1.0.4)
+- [x] Effect enum (Burn / Chill / Knock) on units, shots, splash; step_status tick; burn counted in
+      unit damage; chill slows move + swing; knock shoves along the lane
+- [x] Per-tier abilities: Ninja burn & Storm shurikens, Mortar/Siege Mortar bombs + burn,
+      Ice orb (Chill) -> Wind orb (Knock) -> Archwizard meteor (Burn, flying), Scythe pierce 2/3/4
+      (Sky Angel +Chill), Goblin potion burn (tower x0.55), Robin Hood arrows, Colossus splash
+- [x] Projectile kinds Bomb / Meteor / Scythe + effect-driven orb & flask visuals; Frost, Gust,
+      MeteorImpact events with particles
+- [x] Flying visuals: hover + shadow + wind wisps, Archwizard wings, shop/help portraits via
+      flying_at; burn/chill markers; HP bars above hover height
+- [x] Golem 400 hp (x1.72 L10, T3 x1.22 = 1227), re-tuned roster after duel matrix runs
+- [x] Balance: tests green (51), matrix L1 .938 / L5 .833 / L10 .724, campaign 40/40 avg 1.22
+- [x] INKFONT_SHOT=clash|clash_late staged battle shots for visual QA

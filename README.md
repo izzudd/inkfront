@@ -78,7 +78,7 @@ scripts/build_web.sh
 
 # Android APK (NDK + SDK + JDK in $HOME/android-toolchain by default; builds with --features audio)
 JAVA_HOME=$HOME/android-toolchain/jdk scripts/build_apk.sh
-# -> dist/inkfront-1.0.3.apk  (arm64-v8a + armeabi-v7a, minSdk 24, targetSdk 34)
+# -> dist/inkfront-1.0.4.apk  (arm64-v8a + armeabi-v7a, minSdk 24, targetSdk 34)
 ```
 
 The APK is assembled by hand: Rust cdylib (`crate-type = ["cdylib", "rlib"]`, entry `quad_main` in
@@ -90,8 +90,13 @@ d8 → aapt2 link → zipalign → apksigner with a local keystore.
 
 Eight classes, three jobs each way round; every class has an answer:
 
-- **Tank** (Golem) soaks; put **damage** (Gunner, Wizard, Cannon, Angel, Goblin) behind him.
+- **Tank** (Golem, 426 hp at L1) soaks; put **damage** (Gunner, Wizard, Cannon, Angel, Goblin) behind him.
 - **Area** (Wizard, Cannon) deletes cheap screens (Warrior, Ninja floods).
+- **Abilities** by form: Ninja blades **burn**; Cannon -> Mortar shells and Wizard -> Archwizard
+  meteors **burn** with splash; Black Wizard ice orbs **slow**, White Wizard wind orbs **shove**;
+  Angel **scythes** cut through 2-4 enemies; Goblin lobs burning flasks (x0.55 vs keeps);
+  the Archwizard and every Angel form **fly** (hover above a shadow, wing flap, and melee hits on
+  them do 25% less). Burning/chilled units show flame ticks or an ice ring above their heads.
 - **Raiders** (Ninja, Angel) ignore the front line and dive past tanks at your ranged units, so a
   tank without a screen or area protection gets its backline eaten.
 - **Single-target bruiser** (Goblin) shreds tanks and castles but has no area damage and loses to
@@ -108,9 +113,9 @@ hyperparameter search (1+4 evolution strategy over hp/damage multipliers) that f
 
 | Harness metric | Before | After |
 |---|---|---|
-| Best single-class spam (level 5 / 10) | 0.73 / 0.92 (Ninja) | 0.55 / 0.67 (Cannon / Warrior) |
+| Best single-class spam (level 5 / 10) | 0.73 / 0.92 (Ninja) | 0.65 / 0.66 (Dark Angel) |
 | Every spam has a composition counter | no | yes (>= 65%) |
-| Campaign, ReferenceBot | 1-74, avg attempts 1.12 | 40/40 stages at 8 attempts, avg 1.32, wall 70 |
+| Campaign, ReferenceBot | 1-74, avg attempts 1.12 | 40/40 stages at 8 attempts, avg 1.22, wall 66 |
 | Bow share of player damage | ~21% | ~21% |
 
 Full numbers and the research notes: `spec.md` §14; raw output: `cargo run --release --example

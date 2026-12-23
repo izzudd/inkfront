@@ -12,7 +12,7 @@ use crate::app::ui::Rect;
 /// One doodle unit. `feet` is the ground contact point; `s` is the overall scale
 /// (1.0 = ~54 px tall). `t` is wall-clock time for the walk bob; `phase` decorrelates
 /// units; `swing` is the 0..0.22 s attack animation timer.
-pub fn unit_doodle(id: UnitId, tier: usize, enemy: bool, feet: Vec2, s: f32, t: f32, phase: f32, swing: f32, facing_left: bool) {
+pub fn unit_doodle(id: UnitId, tier: usize, enemy: bool, feet: Vec2, s: f32, t: f32, phase: f32, swing: f32, facing_left: bool, flying: bool) {
     let dir = if facing_left { -1.0 } else { 1.0 };
     let big = match id {
         UnitId::Golem => 1.42,
@@ -23,7 +23,7 @@ pub fn unit_doodle(id: UnitId, tier: usize, enemy: bool, feet: Vec2, s: f32, t: 
     } * s;
     let bob = (t * 9.0 + phase * 6.283).sin() * 1.7 * big;
     let lunge = if swing > 0.0 { (swing / 0.22).clamp(0.0, 1.0).sin() * 4.5 * big * dir } else { 0.0 };
-    let fly = if id == UnitId::Angel { -12.0 * big - (t * 3.0 + phase * 6.0).sin() * 2.5 * big } else { 0.0 };
+    let fly = if flying { -15.0 * big - (t * 3.0 + phase * 6.0).sin() * 2.5 * big } else { 0.0 };
     let c = vec2(feet.x + lunge, feet.y + bob + fly);
     let fill = team_fill(enemy, id);
     let light = if enemy { tint(fill, 0.55) } else { PAPER_CARD };
@@ -45,6 +45,15 @@ pub fn unit_doodle(id: UnitId, tier: usize, enemy: bool, feet: Vec2, s: f32, t: 
         draw_line(center.x - r * 0.25, center.y + r * 0.35, center.x + r * 0.25, center.y + r * 0.35, r * 0.13, ink);
     };
 
+    if flying && id != UnitId::Angel {
+        // feathered wings for transformed fliers (Archwizard)
+        let wc = c + vec2(-6.0 * dir, -30.0) * big;
+        let fl = (t * 8.0 + phase * 6.0).sin() * 3.0;
+        let w1 = [wc, wc + vec2(-22.0 * dir, -14.0 + fl) * big, wc + vec2(-11.0 * dir, 4.0) * big];
+        let w2 = [wc, wc + vec2(-20.0 * dir, 2.0 - fl * 0.6) * big, wc + vec2(-9.0 * dir, 12.0) * big];
+        ink_poly(&w1, lw * 0.85, ink, Some(light), seed + 71);
+        ink_poly(&w2, lw * 0.85, ink, Some(light), seed + 72);
+    }
     match id {
         UnitId::Warrior => {
             // legs + torso
@@ -345,10 +354,12 @@ pub fn unit_portrait(id: UnitId, level: u8, enemy: bool, cell: Rect, t: f32, dim
     let feet = vec2(cell.center().0, cell.bottom() - cell.h * 0.14);
     if dimmed {
         // desaturated look: draw grey silhouette
-        unit_doodle(id, tier, enemy, feet, scale, t, id.index() as f32, 0.0, false);
+        let flying = crate::data::units::flying_at(id, level.max(1));
+        unit_doodle(id, tier, enemy, feet, scale, t, id.index() as f32, 0.0, false, flying);
         draw_rectangle(cell.x, cell.y, cell.w, cell.h, with_alpha(PAPER, 0.62));
     } else {
-        unit_doodle(id, tier, enemy, feet, scale, t, id.index() as f32, 0.0, false);
+        let flying = crate::data::units::flying_at(id, level.max(1));
+        unit_doodle(id, tier, enemy, feet, scale, t, id.index() as f32, 0.0, false, flying);
     }
 }
 

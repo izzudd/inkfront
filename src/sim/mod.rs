@@ -347,6 +347,7 @@ impl Battle {
             }
         }
         self.step_units(dt);
+        self.step_status(dt);
         self.step_shots(dt);
         self.step_arrows(dt);
         self.units.retain(|u| !u.dead);

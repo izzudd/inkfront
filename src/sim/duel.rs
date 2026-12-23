@@ -296,6 +296,8 @@ pub fn duel(a: Tactic, b: Tactic, level: u8, seed: u64) -> DuelResult {
         duel: Some(DuelCfg { tower_hp: DUEL_TOWER_HP, enemy_deck: deck_b }),
     };
     let mut battle = Battle::new(cfg);
+    let trace = std::env::var("DUEL_TRACE").is_ok();
+    let mut next_print = 0.0f32;
     while battle.outcome().is_none() && battle.time < DUEL_MAX_SECONDS {
         if let Some(id) = choose(a, &battle, Team::Player) {
             battle.try_spawn_for(Team::Player, id);
@@ -306,6 +308,20 @@ pub fn duel(a: Tactic, b: Tactic, level: u8, seed: u64) -> DuelResult {
         battle.step(MAX_STEP);
         if battle.events.len() > 512 {
             battle.events.clear();
+        }
+        if trace && battle.time >= next_print {
+            next_print += 10.0;
+            let alive = |team: Team| battle.units.iter().filter(|u| !u.dead && u.team == team).count();
+            println!(
+                "t={:.0} P: units={} mana={:.0} tower={:.0} | E: units={} mana={:.0} tower={:.0}",
+                battle.time,
+                alive(Team::Player),
+                battle.mana_of(Team::Player),
+                battle.tower_hp(Team::Player),
+                alive(Team::Enemy),
+                battle.mana_of(Team::Enemy),
+                battle.tower_hp(Team::Enemy)
+            );
         }
     }
     let pa = (battle.tower_hp(Team::Player) / DUEL_TOWER_HP).clamp(0.0, 1.0);

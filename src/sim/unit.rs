@@ -1,6 +1,6 @@
 //! Entity records for units, projectiles and arrows.
 
-use crate::data::units::{AttackKind, UnitId};
+use crate::data::units::{AttackKind, Effect, UnitId};
 use crate::sim::types::{Team, LANES};
 
 #[derive(Clone, Debug)]
@@ -24,6 +24,16 @@ pub struct Unit {
     pub flying: bool,
     /// Dives past tanks toward ranged enemies (Ninja, Angel).
     pub raider: bool,
+    /// On-hit status this unit's attacks carry.
+    pub effect: Effect,
+    /// Enemies a scythe projectile can cut through.
+    pub pierce: u32,
+    /// Remaining burn time / damage per second while burning.
+    pub burn_t: f32,
+    pub burn_dps: f32,
+    /// Remaining chill time / slow fraction while chilled.
+    pub chill_t: f32,
+    pub chill_pct: f32,
     pub atk_cd: f32,
     pub swing: f32,
     pub hit_flash: f32,
@@ -56,6 +66,12 @@ pub enum ShotKind {
     Bullet,
     Orb,
     Shell,
+    /// High-arcing bomb that explodes on landing (may also burn).
+    Bomb,
+    /// Fireball falling from the sky onto the target.
+    Meteor,
+    /// Spinning blade that flies forward and cuts through several enemies.
+    Scythe,
 }
 
 #[derive(Clone, Debug)]
@@ -72,6 +88,17 @@ pub struct Shot {
     pub dmg: f32,
     pub splash: f32,
     pub tower_mult: f32,
+    /// Status applied on impact.
+    pub effect: Effect,
+    /// Enemies left that a scythe can still cut through.
+    pub pierce_left: u32,
+    /// Distance travelled so far / maximum distance (scythes).
+    pub travel: f32,
+    pub max_travel: f32,
+    /// Units already hit by this projectile.
+    pub hit: Vec<u32>,
+    /// Flight direction along the lane axis.
+    pub dir: f32,
     pub t: f32,
     pub flight: f32,
     pub start_x: f32,

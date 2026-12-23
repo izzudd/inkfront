@@ -351,6 +351,102 @@ impl BattleSession {
                         });
                     }
                 }
+                SimEvent::MeteorImpact { x, splash } => {
+                    audio.play(Sfx::Heavy);
+                    let y = crate::sim::GROUND_Y - 6.0;
+                    self.fx.shake = (self.fx.shake + 7.0).min(16.0);
+                    self.fx.flash = 0.22;
+                    self.fx.flash_color = [1.0, 0.55, 0.2];
+                    self.fx.particles.push(Particle {
+                        x,
+                        y,
+                        vx: 0.0,
+                        vy: 0.0,
+                        life: 0.42,
+                        max_life: 0.42,
+                        size: splash.max(60.0),
+                        color: [1.0, 0.45, 0.15],
+                        gravity: 0.0,
+                        kind: 2,
+                    });
+                    for k in 0..18 {
+                        let up = rand_range(-260.0, -60.0);
+                        self.fx.particles.push(Particle {
+                            x: x + rand_range(-18.0, 18.0),
+                            y,
+                            vx: rand_range(-170.0, 170.0),
+                            vy: up,
+                            life: 0.55 + (k % 4) as f32 * 0.04,
+                            max_life: 0.6,
+                            size: rand_range(2.5, 5.5),
+                            color: if k % 3 == 0 { [1.0, 0.85, 0.35] } else { [0.92, 0.35, 0.12] },
+                            gravity: 420.0,
+                            kind: 0,
+                        });
+                    }
+                }
+                SimEvent::Frost { x, h } => {
+                    audio.play(Sfx::Statue);
+                    let y = crate::sim::GROUND_Y - h;
+                    self.fx.particles.push(Particle {
+                        x,
+                        y,
+                        vx: 0.0,
+                        vy: 0.0,
+                        life: 0.32,
+                        max_life: 0.32,
+                        size: 46.0,
+                        color: [0.55, 0.82, 1.0],
+                        gravity: 0.0,
+                        kind: 2,
+                    });
+                    for _ in 0..10 {
+                        let a = rand_range(0.0, 6.283);
+                        let sp = rand_range(40.0, 130.0);
+                        self.fx.particles.push(Particle {
+                            x,
+                            y,
+                            vx: a.cos() * sp,
+                            vy: a.sin() * sp - 40.0,
+                            life: 0.45,
+                            max_life: 0.45,
+                            size: rand_range(1.6, 3.2),
+                            color: [0.72, 0.92, 1.0],
+                            gravity: 120.0,
+                            kind: 0,
+                        });
+                    }
+                }
+                SimEvent::Gust { x, h } => {
+                    audio.play(Sfx::Arrow);
+                    let y = crate::sim::GROUND_Y - h;
+                    self.fx.particles.push(Particle {
+                        x,
+                        y,
+                        vx: 0.0,
+                        vy: 0.0,
+                        life: 0.3,
+                        max_life: 0.3,
+                        size: 52.0,
+                        color: [0.95, 0.97, 1.0],
+                        gravity: 0.0,
+                        kind: 2,
+                    });
+                    for k in 0..8 {
+                        self.fx.particles.push(Particle {
+                            x: x + rand_range(-16.0, 16.0),
+                            y: y + rand_range(-18.0, 18.0),
+                            vx: rand_range(-200.0, -60.0),
+                            vy: rand_range(-30.0, 30.0),
+                            life: 0.34 + (k % 3) as f32 * 0.05,
+                            max_life: 0.42,
+                            size: rand_range(1.6, 3.0),
+                            color: [0.92, 0.95, 1.0],
+                            gravity: 0.0,
+                            kind: 0,
+                        });
+                    }
+                }
                 SimEvent::StatueUpgraded { level } => {
                     audio.play(Sfx::Statue);
                     self.fx.banner = Some((format!("MANA STATUE  LV {}", level), 1.4));

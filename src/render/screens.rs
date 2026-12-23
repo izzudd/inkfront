@@ -3,7 +3,7 @@
 use macroquad::prelude::*;
 
 use crate::data::stages::{self, tempo};
-use crate::data::units::{def, display_name, tier_index, UnitId, ALL_UNITS, LOADOUT_SLOTS};
+use crate::data::units::{def, display_name, flying_at, tier_index, UnitId, ALL_UNITS, LOADOUT_SLOTS};
 use crate::data::upgrades;
 
 use super::icons::{class_icon, unit_doodle, unit_portrait};
@@ -65,14 +65,14 @@ pub fn draw_title(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
         .enumerate()
     {
         let x = 130.0 + i as f32 * 78.0 + ((t * 0.6 + i as f32).fract() * 6.0);
-        unit_doodle(*id, tier_index(*lvl), false, vec2(x, gy), 1.15, t, i as f32 * 0.31, 0.0, false);
+        unit_doodle(*id, tier_index(*lvl), false, vec2(x, gy), 1.15, t, i as f32 * 0.31, 0.0, false, flying_at(*id, *lvl));
     }
     for (i, (id, lvl)) in [(UnitId::Goblin, 3), (UnitId::Cannon, 2), (UnitId::Angel, 1), (UnitId::Golem, 2)]
         .iter()
         .enumerate()
     {
         let x = 1150.0 - i as f32 * 78.0;
-        unit_doodle(*id, tier_index(*lvl), true, vec2(x, gy), 1.15, t, i as f32 * 0.47, 0.0, true);
+        unit_doodle(*id, tier_index(*lvl), true, vec2(x, gy), 1.15, t, i as f32 * 0.47, 0.0, true, flying_at(*id, *lvl));
     }
     // VS burst
     let vc = vec2(640.0, 356.0);
@@ -108,7 +108,7 @@ pub fn draw_title(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
 
     let best = if app.profile.cleared_max == 0 { "NO STAGE CLEARED YET".to_string() } else { format!("BEST  STAGE {}", app.profile.cleared_max) };
     label(&best, W - 44.0, 62.0, 26.0, INK, Align::Right, false);
-    label("v1.0.3  |  no ads, no purchases, no pay-to-win", W - 44.0, H - 26.0, 18.0, INK_SOFT, Align::Right, false);
+    label("v1.0.4  |  no ads, no purchases, no pay-to-win", W - 44.0, H - 26.0, 18.0, INK_SOFT, Align::Right, false);
     label("A fan tribute to Cartoon Wars (2010)", 44.0, H - 26.0, 18.0, INK_SOFT, Align::Left, false);
     toast_view(app);
 }
@@ -162,7 +162,7 @@ pub fn draw_stage_select(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     for (i, id) in roster.iter().enumerate() {
         let cx = card.x + 46.0 + i as f32 * 74.0;
         let cy = card.y + 492.0;
-        unit_doodle(*id, 0, true, vec2(cx, cy), 0.82, app.time, i as f32 * 0.4, 0.0, true);
+        unit_doodle(*id, 0, true, vec2(cx, cy), 0.82, app.time, i as f32 * 0.4, 0.0, true, flying_at(*id, 1));
     }
 
     // stage navigation
@@ -269,10 +269,10 @@ pub fn draw_help(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     menu_header(ui, app, "HOW TO PLAY", actions, Action::GoTitle);
     let items: [(&str, &str); 6] = [
         ("CALL YOUR TROOPS", "Tap a card at the bottom to spend MANA and send a unit down the lane. Every card has its own cooldown. Mana refills by itself."),
-        ("HOLD THE LINE", "Your units fight the nearest enemy in reach, then hammer the Color Keep. If your castle falls, you lose - retry is free."),
+        ("HOLD THE LINE", "Units fight the nearest enemy in reach, then hammer the Color Keep. Lose the castle and you lose. Watch markers: burning foes take damage over time, chilled ones move and swing slower."),
         ("USE THE BOW", "The tower bow fires for free. AUTO aims at the closest enemy; tap the bow panel to switch to MANUAL and drag the slider to lob arrows yourself."),
         ("BUY THE MANA STATUE", "Mid-battle, spend mana on the Mana Statue (top-left) to raise regen and max mana for that battle. It resets next fight."),
-        ("GROW STRONGER", "Gold from kills buys levels: every unit has 10 levels and changes form at level 5 and at ASCENSION (level 10, costs gems). Castle, bow, mana, gold and cooldown lines cost gold too."),
+        ("GROW STRONGER", "Gold from kills buys levels: every unit has 10 levels and changes form at L5 and at ASCENSION (L10, costs gems). The Archwizard flies and drops meteors."),
         ("GO ENDLESS", "Clear a stage to unlock the next one and earn gems on first clear. The Color Tribe gets stronger every stage - and goes ENRAGED after 150 seconds, so stalled battles end badly."),
     ];
     let mut y = 112.0;

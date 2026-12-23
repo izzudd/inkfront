@@ -57,19 +57,59 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
         let u = &b.units[i];
         let feet = vec2(u.x + off.x, lane_screen_y(u.lane) + off.y);
         let s = 1.0;
+        // Flying units hover over a ground shadow with wind wisps, so they read as airborne.
+        if u.flying {
+            draw_ellipse(feet.x, feet.y + 5.0, 14.0, 4.5, 0.0, with_alpha(INK, 0.22));
+            for k in 0..2 {
+                let wob = (t * 3.0 + k as f32 * 1.7 + u.id as f32).sin() * 6.0;
+                draw_line(
+                    feet.x - 12.0 + wob,
+                    feet.y + 11.0 + k as f32 * 4.0,
+                    feet.x + 10.0 + wob,
+                    feet.y + 11.0 + k as f32 * 4.0,
+                    1.6,
+                    with_alpha(INK_FAINT, 0.4),
+                );
+            }
+        }
+        let lift = if u.flying { 18.0 } else { 0.0 };
         if u.hit_flash > 0.0 {
             // brief white flash behind the unit
-            draw_circle(feet.x, feet.y - 26.0, 20.0, Color::new(1.0, 1.0, 1.0, 0.35));
+            draw_circle(feet.x, feet.y - 26.0 - lift, 20.0, Color::new(1.0, 1.0, 1.0, 0.35));
         }
-        unit_doodle(u.kind, u.tier as usize, u.team == Team::Enemy, feet, s, t, (u.id as f32) * 0.37, u.swing, u.team == Team::Enemy);
-        // hp pips when hurt
+        unit_doodle(u.kind, u.tier as usize, u.team == Team::Enemy, feet, s, t, (u.id as f32) * 0.37, u.swing, u.team == Team::Enemy, u.flying);
+        // hp bar when hurt
+        let bw = 26.0;
+        let bx = feet.x - bw * 0.5;
+        let by = feet.y - 64.0 - lift;
         if u.hp < u.max_hp - 0.5 {
             let frac = (u.hp / u.max_hp).clamp(0.0, 1.0);
-            let bw = 26.0;
-            let bx = feet.x - bw * 0.5;
-            let by = feet.y - 62.0 - (if u.flying { 12.0 } else { 0.0 });
             draw_rectangle(bx - 1.0, by - 1.0, bw + 2.0, 6.0, with_alpha(PAPER, 0.9));
             draw_rectangle(bx, by, bw * frac, 4.0, if u.team == Team::Player { C_GREEN } else { C_RED });
+        }
+        // status markers above the head: flames while burning, ice flakes while chilled
+        if u.burn_t > 0.0 {
+            for k in 0..3 {
+                let ph = t * 9.0 + k as f32 * 1.3 + u.id as f32;
+                let fx = bx + 6.0 + k as f32 * 7.0 + (ph * 0.7).cos() * 1.5;
+                let fy = by - 8.0 - ((ph.sin() + 1.0) * 2.0) - k as f32 * 1.5;
+                draw_circle(fx, fy, 3.2 - k as f32 * 0.5, if k == 0 { Color::new(1.0, 0.55, 0.15, 0.95) } else { Color::new(1.0, 0.82, 0.3, 0.9) });
+            }
+        }
+        if u.chill_t > 0.0 {
+            let center = vec2(bx + bw + 8.0, by - 2.0);
+            draw_circle(center.x, center.y, 7.0, Color::new(0.55, 0.85, 1.0, 0.35));
+            for k in 0..3 {
+                let a = k as f32 * std::f32::consts::PI / 3.0 + 0.4;
+                draw_line(
+                    center.x - a.cos() * 6.0,
+                    center.y - a.sin() * 6.0,
+                    center.x + a.cos() * 6.0,
+                    center.y + a.sin() * 6.0,
+                    1.8,
+                    Color::new(0.25, 0.55, 0.95, 0.95),
+                );
+            }
         }
     }
 
@@ -79,18 +119,93 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
         let col = if s.team == Team::Player { INK } else { Color::new(0.75, 0.2, 0.25, 1.0) };
         match s.kind {
             crate::sim::ShotKind::Bullet => {
-                draw_line(p.x - 10.0, p.y, p.x, p.y, 3.0, col);
+                if s.effect.is_some() {
+                    // potion flask (burning acid)
+                    draw_circle(p.x, p.y, 6.5, Color::new(0.42, 0.78, 0.3, 1.0));
+                    ink_circle(p, 6.5, 1.8, INK, 940);
+                    draw_rectangle(p.x - 2.2, p.y - 11.0, 4.4, 4.5, Color::new(0.78, 0.58, 0.32, 1.0));
+                    draw_circle(p.x - 2.0, p.y - 2.0, 1.9, Color::new(1.0, 1.0, 1.0, 0.7));
+                } else {
+                    draw_line(p.x - 10.0, p.y, p.x, p.y, 3.0, col);
+                }
             }
             crate::sim::ShotKind::Orb => {
-                draw_circle(p.x, p.y, 10.0, with_alpha(col, 0.25));
-                draw_circle(p.x, p.y, 6.0, col);
-                draw_circle(p.x - 2.0, p.y - 2.0, 2.2, Color::new(1.0, 1.0, 1.0, 0.8));
+                use crate::data::units::Effect;
+                let (core, glow) = match s.effect {
+                    Effect::Chill { .. } => (Color::new(0.62, 0.88, 1.0, 1.0), Color::new(0.7, 0.92, 1.0, 0.4)),
+                    Effect::Knock { .. } => (Color::new(0.97, 0.98, 1.0, 1.0), Color::new(0.88, 0.93, 1.0, 0.45)),
+                    _ => (col, with_alpha(col, 0.25)),
+                };
+                draw_circle(p.x, p.y, 12.0, glow);
+                draw_circle(p.x, p.y, 6.5, core);
+                ink_circle(p, 6.5, 1.6, INK, 941);
+                match s.effect {
+                    Effect::Chill { .. } => {
+                        // ice shards around the core
+                        for k in 0..4 {
+                            let a = k as f32 * 1.571 + 0.35;
+                            draw_line(p.x + a.cos() * 7.0, p.y + a.sin() * 7.0, p.x + a.cos() * 12.0, p.y + a.sin() * 12.0, 1.8, Color::new(0.8, 0.95, 1.0, 0.95));
+                        }
+                    }
+                    Effect::Knock { .. } => {
+                        // wind swirl
+                        let a = t * 12.0;
+                        for k in 0..2 {
+                            let r = 11.0 + k as f32 * 4.0;
+                            let a0 = a + k as f32 * 1.6;
+                            for seg in 0..4 {
+                                let a1 = a0 + seg as f32 * 0.45;
+                                let a2 = a1 + 0.45;
+                                draw_line(p.x + a1.cos() * r, p.y + a1.sin() * r, p.x + a2.cos() * r, p.y + a2.sin() * r, 1.8, with_alpha(Color::new(0.9, 0.94, 1.0, 1.0), 0.75));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
             }
             crate::sim::ShotKind::Shell => {
                 draw_circle(p.x, p.y, 7.0, col);
                 draw_circle(p.x - 2.0, p.y - 2.0, 2.2, with_alpha(Color::new(1.0, 1.0, 1.0, 1.0), 0.6));
                 // fuse spark
                 draw_circle(p.x + 5.0, p.y - 6.0, 2.0 + (t * 20.0).sin().abs() * 1.5, C_GOLD);
+            }
+            crate::sim::ShotKind::Bomb => {
+                // lobbed bomb: fat black ball with a lit fuse
+                draw_circle(p.x, p.y, 10.5, Color::new(0.17, 0.17, 0.21, 1.0));
+                ink_circle(p, 10.5, 2.0, INK, 942);
+                draw_circle(p.x - 3.4, p.y - 3.4, 2.8, Color::new(1.0, 1.0, 1.0, 0.45));
+                let swing = (s.t * 9.0 + s.id as f32).sin() * 5.0;
+                draw_line(p.x + 3.0, p.y - 8.0, p.x + 8.0 + swing, p.y - 17.0, 2.0, Color::new(0.6, 0.45, 0.28, 1.0));
+                draw_circle(p.x + 8.0 + swing, p.y - 17.0, 2.4 + (t * 24.0).sin().abs() * 1.8, C_GOLD);
+            }
+            crate::sim::ShotKind::Meteor => {
+                // fireball dropping from the sky with a blazing tail
+                let m = vec2(s.dir * 120.0, 430.0).normalize();
+                for k in 0..3 {
+                    let q = p - m * (18.0 + k as f32 * 14.0);
+                    let rad = 13.0 - k as f32 * 3.0;
+                    draw_circle(q.x, q.y, rad, Color::new(1.0, 0.42 - k as f32 * 0.08, 0.12, 0.55 - k as f32 * 0.12));
+                }
+                draw_circle(p.x, p.y, 15.0, Color::new(1.0, 0.5, 0.16, 0.95));
+                draw_circle(p.x, p.y, 9.0, Color::new(1.0, 0.86, 0.42, 1.0));
+                ink_circle(p, 15.0, 2.2, Color::new(0.48, 0.14, 0.06, 1.0), 943);
+            }
+            crate::sim::ShotKind::Scythe => {
+                // spinning crescent blade with a motion streak
+                let ang = s.t * 17.0;
+                let r = 14.0;
+                for k in 0..2 {
+                    let a0 = ang + k as f32 * std::f32::consts::PI;
+                    let hub = p + vec2(a0.cos(), a0.sin()) * (r * 0.55);
+                    let tip = p + vec2((a0 + 0.5).cos(), (a0 + 0.5).sin()) * r;
+                    draw_line(hub.x, hub.y, tip.x, tip.y, 4.0, Color::new(0.86, 0.88, 0.94, 1.0));
+                    ink_stroke(hub, tip, 1.4, INK, 944 + k);
+                }
+                draw_circle(p.x, p.y, 3.2, INK);
+                for k in 0..3 {
+                    let ox = p.x - s.dir * (10.0 + k as f32 * 7.0);
+                    draw_line(ox, p.y - 5.0 + k as f32 * 5.0, ox - s.dir * 6.0, p.y - 5.0 + k as f32 * 5.0, 1.4, with_alpha(INK_FAINT, 0.5));
+                }
             }
         }
     }

@@ -55,6 +55,8 @@ pub enum Outcome {
 pub enum DamageSource {
     Unit,
     Bow,
+    /// Damage over time from a burn / poison.
+    Burn,
 }
 
 #[derive(Clone, Debug)]
@@ -66,6 +68,9 @@ pub enum SimEvent {
     ArrowFired { x: f32, h: f32 },
     ArrowHit { x: f32, h: f32 },
     ShellImpact { x: f32, h: f32, splash: f32 },
+    MeteorImpact { x: f32, splash: f32 },
+    Frost { x: f32, h: f32 },
+    Gust { x: f32, h: f32 },
     StatueUpgraded { level: u8 },
     FrenzyStarted,
     Outcome(Outcome),

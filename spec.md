@@ -387,3 +387,85 @@ spam the rebalance punishes.
 - `balance_report 25 6`: 25/25, avg 1.55, bow 24%.
 - `tests/balance.rs` asserts the matrix targets at levels 1, 5, 10 and the campaign curve bands
   (runs in ~1 s).
+
+## 15. Unit abilities, richer shots, flying (v1.0.4)
+
+**Goals (player feedback):** strategies were balanced but the classes still felt like piles of
+stats - no statuses, the same ball/orb for every projectile, no way to tell a flying unit from a
+ground one, and the Golem melted to a Goblin. This pass adds mechanics without changing the
+12-seed balance method (re-ran `duel_matrix` and `balance_report` afterwards).
+
+### 15.1 Status effects (`data::units::Effect`)
+
+`Effect` is a plain value carried by a unit def/tier and by every shot it fires:
+
+| Effect | On hit | Implementation |
+|---|---|---|
+| `Burn { dps, secs }` | damage over time, stacks by refresh | `Unit.burn_t/burn_dps`; `step_status` ticks damage through `damage_unit_inner(..., emit=false)` so it never spams hit events; burn damage is counted in `stats.unit_damage` |
+| `Chill { pct, secs }` | slower movement (speed x `1-pct`) and slower swings (cooldown / `1-pct`) | `Unit.chill_t/chill_pct`; read in `step_units` and `perform_attack` |
+| `Knock { px }` | instant shove along the shot direction, clamped to the lane | `apply_effect_idx` moves `Unit.x` |
+
+Effects ride on melee hits, direct hits and splash (`splash_with_effect`), so a burning cannon shell
+or a chilling shard applies to everything it touches. A raider melee hit on a flying target does
+75% damage (flying units are harder to hit with hand weapons) - the only mechanical meaning of
+"flying" besides the AI's raider logic.
+
+### 15.2 Per-unit abilities (T1 -> T2 -> T3)
+
+| Unit | T1 | T2 | T3 |
+|---|---|---|---|
+| Warrior | - | - | **Robin Hood**: arrows (Bullet) at range 100 |
+| Ninja | blades: Burn 1.5/s 2 s | Shadow Ninja: Burn 2.5/s 3 s | Storm Ninja: shurikens (Bullet), Burn 2.5/s 3 s |
+| Gunner | - | - | Gatling: damage x0.70, interval 0.18 s |
+| Cannon | Shell splash 45 | **Mortar**: lobbed **Bomb**, splash 58, Burn 5/s 2.5 s | **Siege Mortar**: splash 78, tower x2.4, Burn 8/s 3 s |
+| Wizard | **Ice orb**: splash 55, **Chill 30% for 1.5 s** | **Wind orb**: splash 70, **Knock 46 px** | **Archwizard (FLIES)**: **Meteor** splash 95, Burn 12/s 3 s |
+| Angel | **Scythe** (pierces 2, flying) | White Angel: pierces 3 | **Sky Angel**: pierces 4, Chill 30% 1.5 s |
+| Golem | melee, 426 hp | Veteran Golem | **Stone Colossus**: splash 45 |
+| Goblin | **potion flask** (Bullet), Burn 3/s 2 s, tower x0.55 | Hobgoblin: Burn 4/s 2.5 s | **Goblin King**: Burn 5/s 3 s |
+
+New/changed numbers: Warrior 67 hp / 5.4 dmg; Ninja 50 / 10.4; Gunner 41 / 7.0; Cannon 104 / 15.6;
+Wizard 104 / 16.5; Angel 112 / 23.0; **Golem 400 / 26.0** (T3 hp x1.22); Goblin 135 / 27.5 at 96
+mana, **tower_mult 0.55**, no splash at any tier. Golem went from "squishy" (305 hp) to reliably
+eating ~17 Goblin hits at L1 (426 hp vs 27.5 per 0.9 s + burn) and ~25 hits at L3 Goblin King
+(1227 hp after x1.72 level and x1.22 T3 vs ~76 per swing).
+
+### 15.3 New projectiles (`sim/projectile.rs`, `render/battlefield.rs`)
+
+- `ShotKind::Bomb` - high lob with a fuse spark; explodes with splash + Burn.
+- `ShotKind::Meteor` - falls diagonally out of the caster's sky onto the target tile (Burn + big
+  splash); `SimEvent::MeteorImpact`.
+- `ShotKind::Scythe` - straight-flying spinning blade; sweeps a segment each tick, cuts each unit at
+  most once, keeps going for `pierce` hits or 250 px, then drops into the tower if aimed at it.
+- Orbs now read their effect: cyan shard-ring ice orb (Chill) vs white swirl wind orb (Knock), with
+  `SimEvent::Frost` / `SimEvent::Gust` bursts; Bullet with an effect draws as a green potion flask.
+- `Shot` gained `effect`, `pierce_left`, `travel`, `max_travel`, `hit`, `dir`, `start_x/start_h`.
+
+### 15.4 Flying visuals
+
+`Unit.flying` (from `TierDef.flying`, default true for Angel, true only for Wizard T3) now drives
+rendering: the sprite hovers ~18 px above its feet with a bobbing offset over a soft ground shadow
+plus wind wisps, and the Archwizard draws feather wings (`unit_doodle(..., flying)`); the shop/help
+portraits call `units::flying_at(id, level)` so the Archwizard and all Angel forms show as fliers.
+Status markers: flame ticks above burning units, an ice ring + snowflake above chilled units, hp
+bars lifted above the hover height.
+
+### 15.5 Balance after the pass (4 seeds, 13 tactics; tests: 2 seeds)
+
+| Level | Best tactic vs field | Worst spam mean | Comps vs spam (tankdps / siege / adaptive) |
+|---|---:|---:|---|
+| 1 | 0.938 (tank+dps) | 0.61 (Dark Angel) | .91 / .83 / .85 |
+| 5 | 0.833 | 0.65 (Dark Angel) | .86 / .88 / .66 |
+| 10 | 0.724 | 0.66 (Dark Angel) | .84 / .56 / .76 |
+
+`tests/balance.rs` still passes unchanged (spam mean <= 0.82, every spam countered by a comp >= 0.65,
+tankdps/adaptive beat pure spam, no comp unbeatable). Level 1 tank+dps is the one soft spot (0.94);
+it is kept because the Golem's HP was deliberately raised per player feedback. Campaign
+(`balance_report 40 8`): 40/40 cleared, 35 first-try, avg attempts 1.22, bow share 19.1%; maxed wall
+(`sweep`) 66. `INKFONT_SHOT=clash|clash_late` renders a maxed staged battle for eyeballing the new
+shots and flying units.
+
+**Tuning notes:** the first attempt at the Goblin (splash 26 + burn) was an auto-win (1.00 dominance)
+because a splash bruiser both wiped swarms and out-ranged everything; it is back to single-target
+plus a burn, and its tower damage was cut to 0.55x so "goblin spam" cannot race keeps. Angel was
+likewise brought down (hp 143 -> 112, dmg 29 -> 23, pierce 3/4/5 -> 2/3/4) after its scythe +
+flying + raider kit dominated at level 5/10.

@@ -48,12 +48,45 @@ pub enum AttackKind {
     Melee,
     Bullet,
     Shell,
+    /// Lobbed bomb: high arc, splash, usually sets things on fire.
+    Bomb,
+    /// Fireball called down from above the battlefield.
+    Meteor,
+    /// Spinning blade that flies forward and cuts through several enemies.
+    Scythe,
     Orb,
 }
 
 impl AttackKind {
     pub fn is_ranged(self) -> bool {
         !matches!(self, AttackKind::Melee)
+    }
+}
+
+/// On-hit status applied by a unit's attacks (or splash).
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Effect {
+    #[default]
+    None,
+    /// Damage over time.
+    Burn { dps: f32, secs: f32 },
+    /// Slowed movement and attack rate by `pct` (0..1).
+    Chill { pct: f32, secs: f32 },
+    /// Shoved away from the impact by `px`.
+    Knock { px: f32 },
+}
+
+impl Effect {
+    pub fn is_some(self) -> bool {
+        !matches!(self, Effect::None)
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Effect::None => "",
+            Effect::Burn { .. } => "burn",
+            Effect::Chill { .. } => "chill",
+            Effect::Knock { .. } => "shove",
+        }
     }
 }
 
@@ -94,6 +127,10 @@ pub struct UnitDef {
     pub blurb: &'static str,
     /// Raiders ignore the front line: they dive past tanks toward ranged enemies.
     pub raider: bool,
+    /// On-hit status applied by this unit's attacks.
+    pub effect: Effect,
+    /// How many enemies a projectile (scythe) can cut through.
+    pub pierce: u32,
 }
 
 pub struct TierDef {
@@ -106,6 +143,10 @@ pub struct TierDef {
     pub splash: Option<f32>,
     pub tower_mult: Option<f32>,
     pub attack: Option<AttackKind>,
+    /// Overrides whether this form flies (hover, wings, melee swings miss).
+    pub flying: Option<bool>,
+    pub effect: Option<Effect>,
+    pub pierce: Option<u32>,
 }
 
 const T1: TierDef = TierDef {
@@ -118,6 +159,9 @@ const T1: TierDef = TierDef {
     splash: None,
     tower_mult: None,
     attack: None,
+    flying: None,
+    effect: None,
+    pierce: None,
 };
 
 static DEFS: [UnitDef; UNIT_COUNT] = [
@@ -127,20 +171,22 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Warrior",
         mana_cost: 10,
         cooldown: 0.70,
-        hp: 65.0,
-        dmg: 7.0,
+        hp: 67.0,
+        dmg: 5.4,
         atk_interval: 0.80,
         range: 26.0,
         speed: 95.0,
         attack: AttackKind::Melee,
         splash: 0.0,
-        tower_mult: 1.0,
+        tower_mult: 1.00,
         unlock_gems: 0,
         ascend_gems: 1,
         gold_weight: 1.00,
         color: [0.85, 0.23, 0.20],
         blurb: "Cheap chaff. Bodies now, bodies later - melts to area damage.",
         raider: false,
+        effect: Effect::None,
+        pierce: 0,
     },
     UnitDef {
         id: UnitId::Ninja,
@@ -148,20 +194,22 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Ninja",
         mana_cost: 16,
         cooldown: 0.90,
-        hp: 47.0,
-        dmg: 11.7,
+        hp: 50.0,
+        dmg: 10.4,
         atk_interval: 0.45,
         range: 28.0,
         speed: 150.0,
         attack: AttackKind::Melee,
         splash: 0.0,
-        tower_mult: 1.0,
+        tower_mult: 1.00,
         unlock_gems: 2,
         ascend_gems: 1,
         gold_weight: 1.26,
         color: [0.40, 0.25, 0.80],
-        blurb: "Fast raider. Dives past tanks at the ranged backline; one clean hit kills him.",
+        blurb: "Fast raider. Dives past tanks at the ranged backline; blades leave a burn.",
         raider: true,
+        effect: Effect::Burn { dps: 1.5, secs: 2.0 },
+        pierce: 0,
     },
     UnitDef {
         id: UnitId::Gunner,
@@ -169,20 +217,22 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Gunner",
         mana_cost: 22,
         cooldown: 1.40,
-        hp: 37.0,
-        dmg: 6.0,
+        hp: 41.0,
+        dmg: 7.0,
         atk_interval: 0.30,
         range: 135.0,
         speed: 70.0,
         attack: AttackKind::Bullet,
         splash: 0.0,
-        tower_mult: 1.0,
+        tower_mult: 1.00,
         unlock_gems: 5,
         ascend_gems: 2,
         gold_weight: 1.55,
         color: [0.16, 0.62, 0.66],
         blurb: "Long-range chip damage. Melts walls from behind a tank, dies if reached.",
         raider: false,
+        effect: Effect::None,
+        pierce: 0,
     },
     UnitDef {
         id: UnitId::Cannon,
@@ -190,20 +240,22 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Cannon",
         mana_cost: 36,
         cooldown: 2.20,
-        hp: 96.0,
-        dmg: 18.9,
+        hp: 104.0,
+        dmg: 15.6,
         atk_interval: 1.70,
         range: 165.0,
         speed: 52.0,
         attack: AttackKind::Shell,
         splash: 45.0,
-        tower_mult: 2.0,
+        tower_mult: 2.00,
         unlock_gems: 8,
         ascend_gems: 3,
         gold_weight: 1.90,
         color: [0.93, 0.55, 0.13],
-        blurb: "Slow siege gun. Wipes clumps and castles; useless alone.",
+        blurb: "Siege gun. Wipes clumps and castles; mortar shells set the ground on fire.",
         raider: false,
+        effect: Effect::None,
+        pierce: 0,
     },
     UnitDef {
         id: UnitId::Wizard,
@@ -211,20 +263,22 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Black Wizard",
         mana_cost: 52,
         cooldown: 3.00,
-        hp: 95.0,
-        dmg: 20.9,
+        hp: 104.0,
+        dmg: 16.5,
         atk_interval: 1.50,
         range: 175.0,
         speed: 60.0,
         attack: AttackKind::Orb,
         splash: 55.0,
-        tower_mult: 1.0,
+        tower_mult: 1.00,
         unlock_gems: 12,
         ascend_gems: 5,
         gold_weight: 2.28,
         color: [0.55, 0.20, 0.62],
-        blurb: "Area caster. Erases cheap screens; slow and fragile.",
+        blurb: "Area caster. Ice slows, wind shoves, the Archwizard flies and calls meteors.",
         raider: false,
+        effect: Effect::Chill { pct: 0.30, secs: 1.5 },
+        pierce: 0,
     },
     UnitDef {
         id: UnitId::Angel,
@@ -232,20 +286,22 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Dark Angel",
         mana_cost: 76,
         cooldown: 4.00,
-        hp: 131.0,
-        dmg: 31.1,
+        hp: 112.0,
+        dmg: 23.0,
         atk_interval: 1.05,
         range: 130.0,
         speed: 125.0,
-        attack: AttackKind::Orb,
-        splash: 40.0,
-        tower_mult: 1.0,
+        attack: AttackKind::Scythe,
+        splash: 0.0,
+        tower_mult: 1.00,
         unlock_gems: 18,
         ascend_gems: 7,
         gold_weight: 2.61,
         color: [0.90, 0.35, 0.55],
-        blurb: "Flying raider. Expensive dive unit that hunts ranged lines.",
+        blurb: "Flying raider. Spinning scythes cut through ranks to reach ranged lines.",
         raider: true,
+        effect: Effect::None,
+        pierce: 2,
     },
     UnitDef {
         id: UnitId::Golem,
@@ -253,20 +309,22 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Stone Golem",
         mana_cost: 84,
         cooldown: 5.00,
-        hp: 305.0,
-        dmg: 33.0,
+        hp: 426.0,
+        dmg: 21.5,
         atk_interval: 1.90,
         range: 34.0,
         speed: 70.0,
         attack: AttackKind::Melee,
         splash: 0.0,
-        tower_mult: 1.0,
+        tower_mult: 1.00,
         unlock_gems: 26,
         ascend_gems: 10,
         gold_weight: 2.90,
         color: [0.45, 0.55, 0.30],
-        blurb: "Walking wall. Soaks everything - put damage behind him.",
+        blurb: "Walking wall. Eats a dozen hits - put damage behind him.",
         raider: false,
+        effect: Effect::None,
+        pierce: 0,
     },
     UnitDef {
         id: UnitId::Goblin,
@@ -274,22 +332,27 @@ static DEFS: [UnitDef; UNIT_COUNT] = [
         base_name: "Green Goblin",
         mana_cost: 96,
         cooldown: 6.00,
-        hp: 180.0,
-        dmg: 28.0,
+        hp: 135.0,
+        dmg: 27.5,
         atk_interval: 0.90,
         range: 155.0,
         speed: 110.0,
         attack: AttackKind::Bullet,
         splash: 0.0,
-        tower_mult: 1.0,
+        tower_mult: 0.55,
         unlock_gems: 36,
         ascend_gems: 13,
         gold_weight: 3.16,
         color: [0.30, 0.68, 0.28],
-        blurb: "Elite bruiser. Shreds tanks and castles, but swarms eat him alive.",
+        blurb: "Elite bruiser. Lobs burning flasks at single targets; swarms eat him alive.",
         raider: false,
+        effect: Effect::Burn { dps: 3.0, secs: 2.0 },
+        pierce: 0,
     },
 ];
+
+
+
 
 static WARRIOR_TIERS: [TierDef; 3] = [
     TierDef { name: "Warrior", ..T1 },
@@ -319,6 +382,7 @@ static NINJA_TIERS: [TierDef; 3] = [
         dmg_mult: 1.10,
         range: Some(32.0),
         atk_interval: Some(0.42),
+        effect: Some(Effect::Burn { dps: 2.5, secs: 3.0 }),
         ..T1
     },
     TierDef {
@@ -329,6 +393,7 @@ static NINJA_TIERS: [TierDef; 3] = [
         range: Some(46.0),
         atk_interval: Some(0.40),
         attack: Some(AttackKind::Bullet),
+        effect: Some(Effect::Burn { dps: 2.5, secs: 3.0 }),
         ..T1
     },
 ];
@@ -358,15 +423,19 @@ static CANNON_TIERS: [TierDef; 3] = [
         hp_mult: 1.0,
         dmg_mult: 1.12,
         range: Some(190.0),
-        splash: Some(55.0),
+        splash: Some(58.0),
+        attack: Some(AttackKind::Bomb),
+        effect: Some(Effect::Burn { dps: 5.0, secs: 2.5 }),
         ..T1
     },
     TierDef {
         name: "Siege Mortar",
         hp_mult: 1.0,
         dmg_mult: 1.25,
-        splash: Some(72.0),
+        splash: Some(78.0),
         tower_mult: Some(2.4),
+        attack: Some(AttackKind::Bomb),
+        effect: Some(Effect::Burn { dps: 8.0, secs: 3.0 }),
         ..T1
     },
 ];
@@ -376,7 +445,8 @@ static WIZARD_TIERS: [TierDef; 3] = [
         name: "White Wizard",
         hp_mult: 1.08,
         dmg_mult: 1.12,
-        splash: Some(65.0),
+        splash: Some(70.0),
+        effect: Some(Effect::Knock { px: 46.0 }),
         ..T1
     },
     TierDef {
@@ -384,25 +454,30 @@ static WIZARD_TIERS: [TierDef; 3] = [
         hp_mult: 1.15,
         dmg_mult: 1.22,
         range: Some(190.0),
-        splash: Some(85.0),
+        splash: Some(95.0),
+        attack: Some(AttackKind::Meteor),
+        flying: Some(true),
+        effect: Some(Effect::Burn { dps: 12.0, secs: 3.0 }),
         ..T1
     },
 ];
 static ANGEL_TIERS: [TierDef; 3] = [
-    TierDef { name: "Dark Angel", ..T1 },
+    TierDef { name: "Dark Angel", flying: Some(true), ..T1 },
     TierDef {
         name: "White Angel",
-        hp_mult: 1.12,
-        dmg_mult: 1.12,
+        hp_mult: 1.08,
+        dmg_mult: 1.10,
         speed_mult: 0.95,
+        pierce: Some(3),
         ..T1
     },
     TierDef {
         name: "Sky Angel",
-        hp_mult: 1.22,
-        dmg_mult: 1.22,
+        hp_mult: 1.15,
+        dmg_mult: 1.18,
         speed_mult: 1.10,
-        splash: Some(55.0),
+        pierce: Some(4),
+        effect: Some(Effect::Chill { pct: 0.30, secs: 1.5 }),
         ..T1
     },
 ];
@@ -417,7 +492,7 @@ static GOLEM_TIERS: [TierDef; 3] = [
     },
     TierDef {
         name: "Stone Colossus",
-        hp_mult: 1.28,
+        hp_mult: 1.22,
         dmg_mult: 1.22,
         speed_mult: 1.06,
         splash: Some(45.0),
@@ -430,6 +505,7 @@ static GOBLIN_TIERS: [TierDef; 3] = [
         name: "Hobgoblin",
         hp_mult: 1.12,
         dmg_mult: 1.15,
+        effect: Some(Effect::Burn { dps: 4.0, secs: 2.5 }),
         ..T1
     },
     TierDef {
@@ -437,6 +513,7 @@ static GOBLIN_TIERS: [TierDef; 3] = [
         hp_mult: 1.22,
         dmg_mult: 1.30,
         speed_mult: 1.06,
+        effect: Some(Effect::Burn { dps: 5.0, secs: 3.0 }),
         ..T1
     },
 ];
@@ -491,6 +568,8 @@ pub struct Stats {
     pub attack: AttackKind,
     pub flying: bool,
     pub raider: bool,
+    pub effect: Effect,
+    pub pierce: u32,
 }
 
 // ---------------------------------------------------------------- tuning overrides
@@ -541,9 +620,16 @@ pub fn stats_at(id: UnitId, level: u8, hp_mult: f32, dmg_mult: f32) -> Stats {
         splash: t.splash.unwrap_or(d.splash),
         tower_mult: t.tower_mult.unwrap_or(d.tower_mult),
         attack: t.attack.unwrap_or(d.attack),
-        flying: matches!(id, UnitId::Angel),
+        flying: t.flying.unwrap_or(matches!(id, UnitId::Angel)),
         raider: d.raider,
+        effect: t.effect.unwrap_or(d.effect),
+        pierce: t.pierce.unwrap_or(d.pierce),
     }
+}
+
+/// True when the unit's form at `level` flies.
+pub fn flying_at(id: UnitId, level: u8) -> bool {
+    stats_at(id, level.max(1), 1.0, 1.0).flying
 }
 
 /// Name the unit will carry at `level` (used for "next: Veteran Warrior" previews).

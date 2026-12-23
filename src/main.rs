@@ -130,6 +130,27 @@ fn setup_shot(app: &mut App, name: &str) {
                 app.update(1.0 / 60.0, &empty);
             }
         }
+        "clash" | "clash_late" => {
+            // Maxed roster vs a late-stage Color Tribe: used to eyeball flying, shots and statuses.
+            let mut p = Profile::new_game();
+            p.gold = 99_999;
+            p.gems = 999;
+            p.cleared_max = 33;
+            p.best_stage = 34;
+            p.unit_levels = [10, 10, 10, 10, 10, 10, 10, 10];
+            p.meta = [20, 20, 20, 20, 20, 20, 20, 20];
+            p.loadout = [false, true, false, true, true, true, true, true];
+            p.sanitize();
+            app.profile = p;
+            app.start_battle(34);
+            let secs = if name == "clash_late" { 33.0 } else { 17.0 };
+            let mut t = 0.0;
+            while t < secs {
+                auto_spawn(app);
+                app.update(1.0 / 60.0, &empty);
+                t += 1.0 / 60.0;
+            }
+        }
         "real_title" => {
             app.profile = Profile::new_game();
             app.screen = Screen::Title;

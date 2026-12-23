@@ -49,7 +49,7 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
     let blades = (world_w / 30.0) as u32;
     for i in 0..blades {
         let x = 24.0 + i as f32 * 30.0 + jit(i * 7 + 3, 6.0) + off.x;
-        if x < -20.0 || x > W + 20.0 {
+        if x < -20.0 || x > vw() + 20.0 {
             continue;
         }
         let l = 6.0 + hash01(i * 13 + 5) * 7.0;
@@ -377,16 +377,16 @@ pub fn draw_battlefield(sess: &BattleSession, ui: &Ui, shake_enabled: bool) {
     if let Some((msg, tt)) = &sess.fx.banner {
         let a = (tt / 0.35).clamp(0.0, 1.0).min(1.0);
         let bw = text_w(msg, 34.0) + 64.0;
-        let r = Rect::new((W - bw) * 0.5, 150.0, bw, 56.0);
+        let r = Rect::new((vw() - bw) * 0.5, 150.0, bw, 56.0);
         draw_rectangle(r.x + 4.0, r.y + 5.0, r.w, r.h, with_alpha(INK, 0.25));
         ink_box(r, with_alpha(PAPER_CARD, a), with_alpha(INK, a), 3.0, 1337);
-        label_mid(msg, W * 0.5, 178.0, 30.0, with_alpha(C_RED_DARK, a));
+        label_mid(msg, vw() * 0.5, 178.0, 30.0, with_alpha(C_RED_DARK, a));
     }
 
     // ---- screen flash
     if sess.fx.flash > 0.0 {
         let c = sess.fx.flash_color;
-        draw_rectangle(0.0, 0.0, W, H, Color::new(c[0], c[1], c[2], sess.fx.flash * 0.35));
+        draw_rectangle(0.0, 0.0, vw(), vh(), Color::new(c[0], c[1], c[2], sess.fx.flash * 0.35));
     }
 }
 
@@ -531,7 +531,7 @@ fn draw_aim_guide(sess: &BattleSession) {
         let h = (GROUND_Y - BOW_H) + vh * tt + 0.5 * BOW_GRAVITY * tt * tt;
         let y = GROUND_Y - (GROUND_Y - BOW_H + vh * tt - 0.5 * BOW_GRAVITY * tt * tt);
         let _ = h;
-        if y > GROUND_Y + 10.0 || x > W + 40.0 {
+        if y > GROUND_Y + 10.0 || x > vw() + 40.0 {
             break;
         }
         draw_circle(x, y, 2.4 - i as f32 * 0.08, with_alpha(INK, 0.45 - i as f32 * 0.02));

@@ -243,28 +243,29 @@ pub fn wrap_label(s: &str, x: f32, y: f32, size: f32, col: Color, max_w: f32, li
 
 /// Notebook page: warm paper, blue grid, deckle edge and a soft drop shadow.
 pub fn paper_page() {
-    draw_rectangle(0.0, H, W, 26.0, Color::new(0.0, 0.0, 0.0, 0.35));
-    draw_rectangle(0.0, 0.0, W, H, PAPER);
+    let (w, h) = (super::theme::vw(), super::theme::vh());
+    draw_rectangle(0.0, h, w, 26.0, Color::new(0.0, 0.0, 0.0, 0.35));
+    draw_rectangle(0.0, 0.0, w, h, PAPER);
     // grid
     let mut x = 32.0;
-    while x < W {
-        draw_line(x, 0.0, x, H, 1.0, GRID);
+    while x < w {
+        draw_line(x, 0.0, x, h, 1.0, GRID);
         x += 32.0;
     }
     let mut y = 40.0;
-    while y < H {
-        draw_line(0.0, y, W, y, 1.0, GRID);
+    while y < h {
+        draw_line(0.0, y, w, y, 1.0, GRID);
         y += 32.0;
     }
     // red margin line
-    draw_line(58.0, 0.0, 58.0, H, 1.6, with_alpha(C_RED, 0.35));
+    draw_line(58.0, 0.0, 58.0, h, 1.6, with_alpha(C_RED, 0.35));
     // border
-    ink_rect(Rect::new(6.0, 6.0, W - 12.0, H - 12.0), 3.0, with_alpha(INK, 0.55), 991);
+    ink_rect(Rect::new(6.0, 6.0, w - 12.0, h - 12.0), 3.0, with_alpha(INK, 0.55), 991);
     // corner doodles
     draw_circle(24.0, 24.0, 4.0, with_alpha(INK, 0.35));
-    draw_circle(W - 24.0, 24.0, 4.0, with_alpha(INK, 0.35));
-    draw_circle(24.0, H - 24.0, 4.0, with_alpha(INK, 0.35));
-    draw_circle(W - 24.0, H - 24.0, 4.0, with_alpha(INK, 0.35));
+    draw_circle(w - 24.0, 24.0, 4.0, with_alpha(INK, 0.35));
+    draw_circle(24.0, h - 24.0, 4.0, with_alpha(INK, 0.35));
+    draw_circle(w - 24.0, h - 24.0, 4.0, with_alpha(INK, 0.35));
 }
 
 /// Simple gold coin icon.

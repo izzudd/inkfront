@@ -145,3 +145,12 @@ scripts/                            build_apk.sh, shoot.sh, make_icon.py
 examples/                           balance_report, sweep, playtrace, duel_matrix, tune, dump_audio
 tests/                              rules, progression, balance
 ```
+
+## Controls & displays
+
+- **Wide screens / tablets (v1.1.1):** the logical canvas follows the window (16:9 or wider grows
+  sideways, narrower grows taller), so there are no dark side bars: the HUD stretches to the edges
+  and the lane shows more of the 2048 px field at once.
+- **Panning:** swipe / drag the lane, drag the minimap, tap the `<` `>` arrows (one tap = ~half a
+  screen), or use Left/Right keys (they aim instead while the bow is in MANUAL mode). Desktop also
+  supports A/D and the mouse wheel.

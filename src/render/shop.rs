@@ -15,17 +15,17 @@ use crate::app::{Action, App, ShopTab};
 
 pub fn draw_shop(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     paper_page();
-    label("UPGRADES", 64.0, 66.0, 46.0, INK, Align::Left, false);
+    label("UPGRADES", 64.0 + menu_dx(), 66.0, 46.0, INK, Align::Left, false);
     ink_stroke(vec2(62.0, 78.0), vec2(62.0 + text_w("UPGRADES", 46.0) + 12.0, 78.0), 3.4, INK, 1501);
     currency_bar(ui, app, 700.0, 44.0);
-    if button(ui, Rect::new(1096.0, 22.0, 152.0, 50.0), "< BACK", PAPER_DIM, PAPER_CARD, true, 1502) {
+    if button(ui, Rect::new(1096.0 + menu_dx(), 22.0, 152.0, 50.0), "< BACK", PAPER_DIM, PAPER_CARD, true, 1502) {
         actions.push(Action::GoTitle);
     }
 
     // tabs
     let tabs = [(ShopTab::Units, "UNITS"), (ShopTab::Fortress, "FORTRESS")];
     for (i, (tab, name)) in tabs.iter().enumerate() {
-        let r = Rect::new(64.0 + i as f32 * 212.0, 92.0, 200.0, 50.0);
+        let r = Rect::new(64.0 + menu_dx() + i as f32 * 212.0, 92.0, 200.0, 50.0);
         let active = app.shop_tab == *tab;
         let hover = ui.hover(r);
         ink_box(
@@ -101,7 +101,7 @@ fn draw_units_tab(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     let p = &app.profile;
     for (i, id) in ALL_UNITS.iter().enumerate() {
         let y = 150.0 + i as f32 * 65.0;
-        let r = Rect::new(56.0, y, 1168.0, 60.0);
+        let r = Rect::new(56.0 + menu_dx(), y, 1168.0, 60.0);
         let unlocked = p.unlocked(*id);
         let hover = ui.hover(Rect::new(r.x, r.y, 900.0, r.h));
         ink_box(r, if hover && unlocked { Color::new(0.995, 0.975, 0.915, 1.0) } else { PAPER_CARD }, if unlocked { with_alpha(INK, 0.9) } else { INK_FAINT }, 2.2, 1520 + i as u32);
@@ -163,14 +163,14 @@ fn draw_units_tab(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
             let _ = button(ui, br, "MAX", PAPER_DIM, PAPER_DIM, false, 1590 + i as u32);
         }
     }
-    label("Levels 1-4: Tier 1  |  Level 5: Tier 2 form  |  Level 10: ASCEND with gems (Tier 3)", 640.0, H - 18.0, 18.0, INK_SOFT, Align::Center, false);
+    label("Levels 1-4: Tier 1  |  Level 5: Tier 2 form  |  Level 10: ASCEND with gems (Tier 3)", vw() * 0.5, vh() - 18.0, 18.0, INK_SOFT, Align::Center, false);
 }
 
 fn draw_fortress_tab(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     let p = &app.profile;
     for (i, m) in ALL_META.iter().enumerate() {
         let y = 150.0 + i as f32 * 65.0;
-        let r = Rect::new(56.0, y, 1168.0, 60.0);
+        let r = Rect::new(56.0 + menu_dx(), y, 1168.0, 60.0);
         let lvl = p.meta_level(*m);
         let hover = ui.hover(Rect::new(r.x, r.y, 900.0, r.h));
         ink_box(r, if hover { Color::new(0.995, 0.975, 0.915, 1.0) } else { PAPER_CARD }, with_alpha(INK, 0.9), 2.2, 1610 + i as u32);
@@ -192,7 +192,7 @@ fn draw_fortress_tab(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
             }
         }
     }
-    label("Every line goes to level 20. Costs rise as you go - spend gold where your army is weakest.", 640.0, H - 18.0, 18.0, INK_SOFT, Align::Center, false);
+    label("Every line goes to level 20. Costs rise as you go - spend gold where your army is weakest.", vw() * 0.5, vh() - 18.0, 18.0, INK_SOFT, Align::Center, false);
 }
 
 fn def_name(m: MetaId) -> &'static str {

@@ -38,7 +38,7 @@ pub fn toast_view(app: &App) {
     if let Some((msg, t)) = &app.toast {
         let a = (t / 0.4).clamp(0.0, 1.0).min(1.0);
         let w = text_w(msg, 24.0) + 56.0;
-        let r = Rect::new((W - w) * 0.5, H - 74.0, w, 50.0);
+        let r = Rect::new((vw() - w) * 0.5, vh() - 74.0, w, 50.0);
         draw_rectangle(r.x + 3.0, r.y + 4.0, r.w, r.h, with_alpha(INK, 0.25 * a));
         ink_box(r, with_alpha(PAPER_CARD, a), with_alpha(INK, a), 2.6, 1304);
         label_mid(msg, r.center().0, r.center().1, 24.0, with_alpha(INK, a));
@@ -52,11 +52,11 @@ pub fn draw_title(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     let t = app.time;
 
     // logo
-    draw_text("INKFRONT", 640.0 - text_w("INKFRONT", 118.0) * 0.5 + 6.0, 168.0 + 7.0, 118.0, with_alpha(INK, 0.18));
-    label("INKFRONT", 640.0, 168.0, 118.0, INK, Align::Center, false);
-    ink_stroke(vec2(336.0, 186.0), vec2(948.0, 186.0), 5.0, INK, 1311);
-    ink_stroke(vec2(390.0, 198.0), vec2(890.0, 198.0), 3.0, with_alpha(INK, 0.7), 1321);
-    label("ENDLESS  DOODLE  WAR", 640.0, 244.0, 34.0, C_RED_DARK, Align::Center, false);
+    draw_text("INKFRONT", vw() * 0.5 - text_w("INKFRONT", 118.0) * 0.5 + 6.0, 168.0 + 7.0, 118.0, with_alpha(INK, 0.18));
+    label("INKFRONT", vw() * 0.5, 168.0, 118.0, INK, Align::Center, false);
+    ink_stroke(vec2(vw() * 0.5 - 306.0, 186.0), vec2(vw() * 0.5 + 306.0, 186.0), 5.0, INK, 1311);
+    ink_stroke(vec2(vw() * 0.5 - 250.0, 198.0), vec2(vw() * 0.5 + 250.0, 198.0), 3.0, with_alpha(INK, 0.7), 1321);
+    label("ENDLESS  DOODLE  WAR", vw() * 0.5, 244.0, 34.0, C_RED_DARK, Align::Center, false);
 
     // marching doodles: the Black & White Tribe on the left, the Color Tribe on the right
     let gy = 400.0;
@@ -64,37 +64,37 @@ pub fn draw_title(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
         .iter()
         .enumerate()
     {
-        let x = 130.0 + i as f32 * 78.0 + ((t * 0.6 + i as f32).fract() * 6.0);
+        let x = vw() * 0.5 - 510.0 + i as f32 * 78.0 + ((t * 0.6 + i as f32).fract() * 6.0);
         unit_doodle(*id, tier_index(*lvl), false, vec2(x, gy), 1.15, t, i as f32 * 0.31, 0.0, false, flying_at(*id, *lvl), DoodlePose { walk_dist: t * 90.0 + i as f32 * 14.0, is_moving: true, hit_flash: 0.0, in_ui: true });
     }
     for (i, (id, lvl)) in [(UnitId::Goblin, 3), (UnitId::Cannon, 2), (UnitId::Angel, 1), (UnitId::Golem, 2)]
         .iter()
         .enumerate()
     {
-        let x = 1150.0 - i as f32 * 78.0;
+        let x = vw() * 0.5 + 510.0 - i as f32 * 78.0;
         unit_doodle(*id, tier_index(*lvl), true, vec2(x, gy), 1.15, t, i as f32 * 0.47, 0.0, true, flying_at(*id, *lvl), DoodlePose { walk_dist: t * 75.0 + i as f32 * 11.0, is_moving: true, hit_flash: 0.0, in_ui: true });
     }
     // VS burst
-    let vc = vec2(640.0, 356.0);
+    let vc = vec2(vw() * 0.5, 356.0);
     let pulse = 1.0 + (t * 2.4).sin() * 0.04;
     for k in 0..12 {
         let a = k as f32 / 12.0 * std::f32::consts::TAU;
         draw_line(vc.x + a.cos() * 46.0 * pulse, vc.y + a.sin() * 46.0 * pulse, vc.x + a.cos() * 62.0 * pulse, vc.y + a.sin() * 62.0 * pulse, 3.0, with_alpha(C_RED, 0.55));
     }
     label_mid("VS", vc.x, vc.y, 64.0, INK);
-    draw_line(62.0, gy + 6.0, W - 62.0, gy + 6.0, 3.0, INK);
+    draw_line(62.0, gy + 6.0, vw() - 62.0, gy + 6.0, 3.0, INK);
 
     // buttons
-    if button(ui, Rect::new(460.0, 428.0, 360.0, 78.0), "PLAY", Color::new(0.80, 0.92, 0.80, 1.0), Color::new(0.88, 0.97, 0.86, 1.0), true, 1331) {
+    if button(ui, Rect::new(vw() * 0.5 - 180.0, 428.0, 360.0, 78.0), "PLAY", Color::new(0.80, 0.92, 0.80, 1.0), Color::new(0.88, 0.97, 0.86, 1.0), true, 1331) {
         actions.push(Action::GoStageSelect);
     }
-    if button(ui, Rect::new(368.0, 518.0, 256.0, 58.0), "UPGRADES", Color::new(0.99, 0.94, 0.80, 1.0), Color::new(1.0, 0.97, 0.86, 1.0), true, 1332) {
+    if button(ui, Rect::new(vw() * 0.5 - 272.0, 518.0, 256.0, 58.0), "UPGRADES", Color::new(0.99, 0.94, 0.80, 1.0), Color::new(1.0, 0.97, 0.86, 1.0), true, 1332) {
         actions.push(Action::GoShop(ShopTab::Units));
     }
-    if button(ui, Rect::new(656.0, 518.0, 256.0, 58.0), "SETTINGS", Color::new(0.86, 0.93, 0.99, 1.0), Color::new(0.92, 0.97, 1.0, 1.0), true, 1335) {
+    if button(ui, Rect::new(vw() * 0.5 + 16.0, 518.0, 256.0, 58.0), "SETTINGS", Color::new(0.86, 0.93, 0.99, 1.0), Color::new(0.92, 0.97, 1.0, 1.0), true, 1335) {
         actions.push(Action::GoSettings);
     }
-    if button(ui, Rect::new(490.0, 590.0, 300.0, 56.0), "HOW TO PLAY", PAPER_DIM, PAPER_CARD, true, 1333) {
+    if button(ui, Rect::new(vw() * 0.5 - 150.0, 590.0, 300.0, 56.0), "HOW TO PLAY", PAPER_DIM, PAPER_CARD, true, 1333) {
         actions.push(Action::GoHelp);
     }
 
@@ -107,9 +107,9 @@ pub fn draw_title(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     label(&format!("{}", app.profile.gems), r.x + 236.0, r.y + 37.0, 28.0, INK, Align::Left, false);
 
     let best = if app.profile.cleared_max == 0 { "NO STAGE CLEARED YET".to_string() } else { format!("BEST  STAGE {}", app.profile.cleared_max) };
-    label(&best, W - 44.0, 62.0, 26.0, INK, Align::Right, false);
-    label("v1.1.0  |  no ads, no purchases, no pay-to-win", W - 44.0, H - 26.0, 18.0, INK_SOFT, Align::Right, false);
-    label("A fan tribute to Cartoon Wars (2010)", 44.0, H - 26.0, 18.0, INK_SOFT, Align::Left, false);
+    label(&best, vw() - 44.0, 62.0, 26.0, INK, Align::Right, false);
+    label("v1.1.1  |  no ads, no purchases, no pay-to-win", vw() - 44.0, vh() - 26.0, 18.0, INK_SOFT, Align::Right, false);
+    label("A fan tribute to Cartoon Wars (2010)", 44.0, vh() - 26.0, 18.0, INK_SOFT, Align::Left, false);
     toast_view(app);
 }
 
@@ -120,7 +120,7 @@ pub fn draw_stage_select(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     menu_header(ui, app, "STAGE SELECT", actions, Action::GoTitle);
 
     let s = app.selected_stage;
-    let card = Rect::new(64.0, 100.0, 648.0, 576.0);
+    let card = Rect::new(64.0 + menu_dx(), 100.0, 648.0, 576.0);
     draw_rectangle(card.x + 6.0, card.y + 7.0, card.w, card.h, with_alpha(INK, 0.18));
     ink_box(card, PAPER_CARD, INK, 3.4, 1341);
 
@@ -197,7 +197,7 @@ pub fn draw_stage_select(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     }
 
     // ---------- loadout panel
-    let panel = Rect::new(730.0, 100.0, 486.0, 576.0);
+    let panel = Rect::new(730.0 + menu_dx(), 100.0, 486.0, 576.0);
     draw_rectangle(panel.x + 6.0, panel.y + 7.0, panel.w, panel.h, with_alpha(INK, 0.18));
     ink_box(panel, PAPER_CARD, INK, 3.4, 1361);
     label(&format!("LOADOUT  {}/{}", app.profile.selected_count(), LOADOUT_SLOTS), panel.x + 24.0, panel.y + 42.0, 30.0, INK, Align::Left, false);
@@ -269,15 +269,15 @@ pub fn draw_help(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     menu_header(ui, app, "HOW TO PLAY", actions, Action::GoTitle);
     let items: [(&str, &str); 6] = [
         ("CALL YOUR TROOPS", "Tap a card at the bottom to spend MANA and send a unit down the lane. Every card has its own cooldown. Mana refills by itself."),
-        ("HOLD THE LINE", "Units fight the nearest enemy in reach, then hammer the Color Keep. Lose the castle and you lose. Watch markers: burning foes take damage over time, chilled ones move and swing slower."),
-        ("USE THE BOW", "The tower bow fires for free. AUTO aims at the closest enemy; tap the bow panel to switch to MANUAL and drag the slider to lob arrows yourself."),
+        ("HOLD THE LINE", "Units fight the nearest enemy in reach, then hammer the Color Keep. Lose the castle and you lose. Drag the lane or use the arrows to pan the wide field."),
+        ("USE THE BOW", "The tower bow fires for free. AUTO aims at the closest enemy; tap the bow panel to switch to MANUAL and drag the slider to lob arrows yourself. Burns and chills show above units."),
         ("BUY THE MANA STATUE", "Mid-battle, spend mana on the Mana Statue (top-left) to raise regen and max mana for that battle. It resets next fight."),
         ("GROW STRONGER", "Gold from kills buys levels: every unit has 10 levels and changes form at L5 and at ASCENSION (L10, costs gems). The Archwizard flies and drops meteors."),
         ("GO ENDLESS", "Clear a stage to unlock the next one and earn gems on first clear. The Color Tribe gets stronger every stage - and goes ENRAGED after 150 seconds, so stalled battles end badly."),
     ];
     let mut y = 112.0;
     for (i, (head, body)) in items.iter().enumerate() {
-        let r = Rect::new(64.0, y, W - 128.0, 86.0);
+        let r = Rect::new(64.0, y, vw() - 128.0, 86.0);
         ink_box(r, PAPER_CARD, with_alpha(INK, 0.85), 2.2, 1400 + i as u32);
         let c = vec2(r.x + 44.0, r.y + 44.0);
         draw_circle(c.x, c.y, 24.0, with_alpha(C_GOLD, 0.55));
@@ -288,9 +288,9 @@ pub fn draw_help(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
         y += 94.0;
     }
     if KEY_HINTS {
-        label("KEYS   1-6 deploy   A bow mode   Left/Right aim   U mana statue   F speed   P pause", 640.0, H - 22.0, 18.0, INK_SOFT, Align::Center, false);
+        label("KEYS   1-6 deploy   A bow mode   Left/Right aim or pan   U mana statue   F speed   P pause", vw() * 0.5, vh() - 22.0, 18.0, INK_SOFT, Align::Center, false);
     } else {
-        label("No ads. No purchases. No energy. Gems come only from clearing new stages.", 640.0, H - 22.0, 20.0, INK_SOFT, Align::Center, false);
+        label("No ads. No purchases. No energy. Gems come only from clearing new stages.", vw() * 0.5, vh() - 22.0, 20.0, INK_SOFT, Align::Center, false);
     }
     toast_view(app);
 }
@@ -310,7 +310,7 @@ pub fn draw_settings(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
     ];
     let mut y = 126.0;
     for (i, (id, title, desc, on)) in rows.iter().enumerate() {
-        let r = Rect::new(96.0, y, W - 192.0, 108.0);
+        let r = Rect::new(96.0 + menu_dx(), y, W - 192.0, 108.0);
         let hover = ui.hover(r);
         draw_rectangle(r.x + 4.0, r.y + 5.0, r.w, r.h, with_alpha(INK, 0.16));
         ink_box(r, if hover { Color::new(0.995, 0.978, 0.92, 1.0) } else { PAPER_CARD }, INK, 2.8, 1700 + i as u32);
@@ -325,8 +325,8 @@ pub fn draw_settings(app: &App, ui: &Ui, actions: &mut Vec<Action>) {
         y += 124.0;
     }
 
-    label("Settings are saved automatically. All audio is synthesised on the device:", 640.0, y + 28.0, 21.0, INK_SOFT, Align::Center, false);
-    label("no downloads, no ads, no purchases.", 640.0, y + 56.0, 21.0, INK_SOFT, Align::Center, false);
+    label("Settings are saved automatically. All audio is synthesised on the device:", vw() * 0.5, y + 28.0, 21.0, INK_SOFT, Align::Center, false);
+    label("no downloads, no ads, no purchases.", vw() * 0.5, y + 56.0, 21.0, INK_SOFT, Align::Center, false);
     if button(ui, Rect::new(490.0, y + 84.0, 300.0, 60.0), "DONE", Color::new(0.80, 0.92, 0.80, 1.0), Color::new(0.88, 0.97, 0.86, 1.0), true, 1720) {
         actions.push(Action::GoTitle);
     }

@@ -1,6 +1,24 @@
 //! Shared simulation vocabulary: teams, outcomes, events, layout constants.
 
 pub const VIEW_W: f32 = 1280.0;
+
+/// Runtime view width: wider screens show more of the battlefield instead of black bars.
+static DYN_VIEW_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Width of the visible lane window in world pixels (>= VIEW_W, <= WORLD_W).
+pub fn view_w() -> f32 {
+    let b = DYN_VIEW_W.load(std::sync::atomic::Ordering::Relaxed);
+    if b == 0 {
+        VIEW_W
+    } else {
+        f32::from_bits(b)
+    }
+}
+
+/// Set by the frame loop each time the window size changes.
+pub fn set_view_w(w: f32) {
+    DYN_VIEW_W.store(w.clamp(VIEW_W, WORLD_W).to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
 pub const VIEW_H: f32 = 720.0;
 /// Full scrollable battlefield width (Cartoon Wars style).
 pub const WORLD_W: f32 = 2048.0;

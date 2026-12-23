@@ -12,10 +12,18 @@ use inkfront::sim::Team;
 use inkfront::storage;
 
 fn window_conf() -> Conf {
+    // INKFONT_WIN=1600x720 lets the screenshot harness exercise wide viewports.
+    let (ww, wh) = std::env::var("INKFONT_WIN")
+        .ok()
+        .and_then(|s| {
+            let mut it = s.split('x');
+            Some((it.next()?.parse::<i32>().ok()?, it.next()?.parse::<i32>().ok()?))
+        })
+        .unwrap_or((1280, 720));
     Conf {
         window_title: "INKFRONT — Endless Doodle War".to_owned(),
-        window_width: 1280,
-        window_height: 720,
+        window_width: ww,
+        window_height: wh,
         window_resizable: true,
         high_dpi: false,
         ..Default::default()
@@ -177,11 +185,15 @@ async fn main() {
     loop {
         let dt = get_frame_time().min(0.1);
         let (sw, sh) = (screen_width(), screen_height());
-        let scale = (sw / 1280.0).min(sh / 720.0);
+        // Logical viewport: 16:9 or wider grows sideways (no black bars), narrower grows down.
+        let (vw, vh) = render::theme::viewport_for(sw, sh);
+        render::theme::set_viewport(vw, vh);
+        inkfront::sim::set_view_w(vw);
+        let scale = (sw / vw).min(sh / vh);
         let (mx, my) = mouse_position();
         let ui = Ui {
-            mx: (mx - sw * 0.5) / scale + 640.0,
-            my: (my - sh * 0.5) / scale + 360.0,
+            mx: (mx - sw * 0.5) / scale + vw * 0.5,
+            my: (my - sh * 0.5) / scale + vh * 0.5,
             down: is_mouse_button_down(MouseButton::Left),
             pressed: is_mouse_button_pressed(MouseButton::Left),
             released: is_mouse_button_released(MouseButton::Left),
@@ -222,30 +234,18 @@ async fn main() {
             if wy.abs() > 0.01 {
                 sess.set_cam_x(sess.cam_x - wy * 52.0);
             }
-            // Drag on the battlefield canvas (between HUD top & bottom) to scroll.
-            let in_arena = ui.my > 140.0 && ui.my < 590.0;
-            if ui.pressed && in_arena && !sess.dragging_slider && !sess.show_pause_menu && sess.result.is_none() {
-                sess.dragging_cam = true;
-                sess.drag_anchor_x = ui.mx;
-                sess.drag_cam_start = sess.cam_x;
-            }
-            if sess.dragging_cam {
-                if ui.down {
-                    sess.set_cam_x(sess.drag_cam_start - (ui.mx - sess.drag_anchor_x));
-                } else {
-                    sess.dragging_cam = false;
-                }
-            }
+            // Drag/swipe on the battlefield canvas (between HUD top & bottom) to scroll.
+            sess.handle_drag_pan(&ui);
         }
         if shot.is_none() || animate || frame < 3 {
             app.update(dt, &ui);
         }
-        clear_background(render::theme::DESK);
+        clear_background(render::theme::PAPER);
         let cam = Camera2D {
             // NOTE: macroquad multiplies zoom.y by -1 for screen renders, so a positive
-            // zoom.y here reproduces its pixel-perfect y-down projection with letterboxing.
+            // zoom.y here reproduces its pixel-perfect y-down projection.
             zoom: vec2(2.0 * scale / sw, 2.0 * scale / sh),
-            target: vec2(640.0, 360.0),
+            target: vec2(vw * 0.5, vh * 0.5),
             ..Default::default()
         };
         set_camera(&cam);

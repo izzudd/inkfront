@@ -186,3 +186,41 @@ fn enemy_scaling_uses_stage_numbers() {
     assert!(b20.enemy_mana_regen > b1.enemy_mana_regen);
     assert!(b20.ai.roster.len() > b1.ai.roster.len());
 }
+
+#[test]
+fn camera_pans_with_the_runtime_view_width() {
+    // Wide screens widen the visible lane window instead of adding black bars.
+    assert_eq!(view_w(), VIEW_W);
+    set_view_w(1600.0);
+    assert_eq!(view_w(), 1600.0);
+    set_view_w(99_999.0);
+    assert_eq!(view_w(), WORLD_W);
+    set_view_w(VIEW_W);
+    assert_eq!(view_w(), VIEW_W);
+}
+
+#[test]
+fn drag_pan_scrolls_and_clamps_the_camera() {
+    use inkfront::app::battle::BattleSession;
+    use inkfront::app::ui::Ui;
+    use inkfront::data::profile::Profile;
+    let p = Profile::new_game();
+    let mut s = BattleSession::new(&p, 1);
+    set_view_w(VIEW_W);
+    let mk = |mx: f32, down: bool, pressed: bool| Ui { mx, my: 300.0, down, pressed, released: false, time: 0.0 };
+    // Finger down at 600, drag left to 380 -> the camera looks 220 px further right.
+    s.handle_drag_pan(&mk(600.0, true, true));
+    s.handle_drag_pan(&mk(380.0, true, false));
+    assert!((s.cam_x - 220.0).abs() < 0.01, "cam {}", s.cam_x);
+    // Lifting the finger ends the drag; moving afterwards must not scroll.
+    s.handle_drag_pan(&mk(100.0, false, false));
+    assert!(!s.dragging_cam);
+    s.handle_drag_pan(&mk(20.0, true, false));
+    assert!((s.cam_x - 220.0).abs() < 0.01, "cam after release {}", s.cam_x);
+    // Dragging past the left edge clamps at 0 instead of going negative.
+    let far = (s.cam_x).abs();
+    s.handle_drag_pan(&mk(600.0, true, true));
+    s.handle_drag_pan(&mk(3000.0, true, false));
+    assert_eq!(s.cam_x, 0.0);
+    let _ = far;
+}

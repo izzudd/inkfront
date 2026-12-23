@@ -87,18 +87,18 @@ pub fn draw_hud(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>) {
     let enemy_left = (crate::data::stages::FRENZY_START - t).max(0.0);
     if b.frenzy > 1.0 {
         let s = format!("ENRAGED  x{:.2}", b.frenzy);
-        label(&s, 640.0, 134.0, 24.0, C_RED_DARK, Align::Center, true);
+        label(&s, vw() * 0.5, 134.0, 24.0, C_RED_DARK, Align::Center, true);
     } else if enemy_left < 20.0 && b.outcome().is_none() {
         let s = format!("Color Tribe frenzy in {:.0}s", enemy_left);
-        label(&s, 640.0, 134.0, 20.0, C_RED_DARK, Align::Center, true);
+        label(&s, vw() * 0.5, 134.0, 20.0, C_RED_DARK, Align::Center, true);
     }
 }
 
 fn draw_minimap(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>) {
     let b = &sess.battle;
     let world_w = crate::sim::WORLD_W;
-    let view_w = crate::sim::VIEW_W;
-    let r = Rect::new(430.0, 78.0, 420.0, 28.0);
+    let view_w = crate::sim::view_w();
+    let r = Rect::new((vw() - 420.0) * 0.5, 78.0, 420.0, 28.0);
     // Paper backing
     ink_box(r, with_alpha(PAPER_CARD, 0.90), INK, 2.2, 60);
     // Ground line inside minimap
@@ -119,10 +119,10 @@ fn draw_minimap(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>) {
         draw_circle(ux, uy, 2.2, col);
     }
     // Current camera viewport box
-    let vw = (view_w / world_w) * r.w;
+    let vw_box = (view_w / world_w) * r.w;
     let vx = r.x + (sess.cam_x / world_w) * r.w;
-    draw_rectangle(vx, r.y + 1.0, vw, r.h - 2.0, Color::new(0.2, 0.45, 0.85, 0.14));
-    draw_rectangle_lines(vx, r.y + 1.0, vw, r.h - 2.0, 2.2, C_BLUE);
+    draw_rectangle(vx, r.y + 1.0, vw_box, r.h - 2.0, Color::new(0.2, 0.45, 0.85, 0.14));
+    draw_rectangle_lines(vx, r.y + 1.0, vw_box, r.h - 2.0, 2.2, C_BLUE);
 
     // Click or drag minimap to pan camera
     if ui.hover(r) && ui.down {
@@ -130,23 +130,29 @@ fn draw_minimap(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>) {
         actions.push(Action::ScrollTo(frac * world_w - view_w * 0.5));
     }
 
-    // Left / right edge scroll arrows when scrollable
-    let max_cam = world_w - view_w;
+    // Left / right edge scroll arrows when scrollable. Tap = one screenful; hold = glide.
+    let max_cam = (world_w - view_w).max(0.0);
+    let step = view_w * 0.45;
     if sess.cam_x > 4.0 {
         let lr = Rect::new(14.0, 320.0, 36.0, 56.0);
         ink_box(lr, with_alpha(PAPER_CARD, if ui.hover(lr) { 0.92 } else { 0.55 }), INK, 2.0, 61);
         label_mid("<", lr.center().0, lr.center().1, 26.0, INK);
-        if ui.hover(lr) && ui.down {
-            actions.push(Action::ScrollTo(sess.cam_x - 16.0));
+        if ui.click(lr) {
+            actions.push(Action::ScrollTo(sess.cam_x - step));
         }
     }
     if sess.cam_x < max_cam - 4.0 {
-        let rr = Rect::new(W - 50.0, 320.0, 36.0, 56.0);
+        let rr = Rect::new(vw() - 50.0, 320.0, 36.0, 56.0);
         ink_box(rr, with_alpha(PAPER_CARD, if ui.hover(rr) { 0.92 } else { 0.55 }), INK, 2.0, 62);
         label_mid(">", rr.center().0, rr.center().1, 26.0, INK);
-        if ui.hover(rr) && ui.down {
-            actions.push(Action::ScrollTo(sess.cam_x + 16.0));
+        if ui.click(rr) {
+            actions.push(Action::ScrollTo(sess.cam_x + step));
         }
+    }
+    // First seconds: tell the player the lane can be swiped.
+    if max_cam > 4.0 && b.time < 14.0 && sess.result.is_none() {
+        let a = ((14.0 - b.time) / 3.0).clamp(0.0, 1.0);
+        label("swipe the lane or tap the arrows to look around", vw() * 0.5, r.bottom() + 18.0, 17.0, with_alpha(INK_SOFT, a * 0.9), Align::Center, false);
     }
 }
 
@@ -339,8 +345,8 @@ fn draw_bow_panel(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>, t: f
 // ---------------------------------------------------------------- overlays
 
 pub fn draw_pause_menu(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>) {
-    draw_rectangle(0.0, 0.0, W, H, with_alpha(INK, 0.45));
-    let panel = Rect::new(390.0, 170.0, 500.0, 400.0);
+    draw_rectangle(0.0, 0.0, vw(), vh(), with_alpha(INK, 0.45));
+    let panel = Rect::new((vw() - 500.0) * 0.5, (vh() - 400.0) * 0.5, 500.0, 400.0);
     draw_rectangle(panel.x + 6.0, panel.y + 8.0, panel.w, panel.h, with_alpha(INK, 0.35));
     ink_box(panel, PAPER_CARD, INK, 3.6, 1101);
     label("PAUSED", panel.center().0, panel.y + 68.0, 42.0, INK, Align::Center, false);
@@ -359,8 +365,8 @@ pub fn draw_pause_menu(sess: &BattleSession, ui: &Ui, actions: &mut Vec<Action>)
 
 pub fn draw_result(res: &BattleResultView, ui: &Ui, actions: &mut Vec<Action>, t: f32) {
     let fade = (t * 3.0).clamp(0.0, 1.0);
-    draw_rectangle(0.0, 0.0, W, H, with_alpha(INK, 0.5 * fade));
-    let panel = Rect::new(340.0, 96.0, 600.0, 536.0);
+    draw_rectangle(0.0, 0.0, vw(), vh(), with_alpha(INK, 0.5 * fade));
+    let panel = Rect::new((vw() - 600.0) * 0.5, (vh() - 536.0) * 0.5, 600.0, 536.0);
     draw_rectangle(panel.x + 7.0, panel.y + 9.0, panel.w, panel.h, with_alpha(INK, 0.35));
     ink_box(panel, PAPER_CARD, INK, 3.8, 1201 + res.stage);
     // stamp

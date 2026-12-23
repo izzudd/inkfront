@@ -469,3 +469,45 @@ because a splash bruiser both wiped swarms and out-ranged everything; it is back
 plus a burn, and its tower damage was cut to 0.55x so "goblin spam" cannot race keeps. Angel was
 likewise brought down (hp 143 -> 112, dmg 29 -> 23, pierce 3/4/5 -> 2/3/4) after its scythe +
 flying + raider kit dominated at level 5/10.
+
+## 16. Wide-screen viewport and swipe panning (v1.1.1)
+
+**Player report:** on wide screens (phones 20:9, tablets) the 2048 px battlefield was drawn into a
+fixed 1280x720 canvas, so the game sat between two dark DESK-coloured bars; and the lane could only
+be panned with the `<` `>` arrows because drag/swipe panning existed only in the desktop loop
+(`main.rs`), not in the shared Android/web loop (`platform.rs`).
+
+**Dynamic logical viewport.** The UI is still authored in 1280x720, but the logical canvas now
+follows the window (`render::theme::viewport_for`):
+
+- aspect >= 16:9: height stays 720, width = `720 * aspect` (capped at 2560);
+- aspect < 16:9: width stays 1280, height = `1280 / aspect` (capped at 1180);
+- `clear_background` is PAPER (not DESK), so any capped extreme ratio shows paper, never dark bars.
+
+Both frame loops set `theme::set_viewport(vw, vh)` and `sim::set_view_w(vw)` and map the camera to
+the whole logical viewport (`target = (vw/2, vh/2)`); pointer coordinates map through the same
+scale. `theme::vw()/vh()` replace the fixed `W`/`H` in layout: `card_rect`, `speed_rect`,
+`pause_rect`, `enemy_hp_rect` (right-anchored), `mana_bar_rect` (centred), the minimap, overlays and
+panels are centred, the bow panel stays left-anchored. Fixed-width 1280 tables (stage-select
+card+panel, shop rows, settings list) shift by `theme::menu_dx() = (vw-1280)/2`; help boxes widen;
+the title art, VS burst, buttons and the ground line re-centre on `vw()/2`.
+
+**The lane view widens instead of letterboxing.** `sim::view_w()` (atomic, default 1280) is the
+current visible window width; `BattleSession::set_cam_x` clamps to `WORLD_W - view_w()`, the
+minimap draws the viewport box with it, and a 20:9 phone sees 1600 world px at once (less panning).
+Battlefield culling uses `vw()`.
+
+**Swipe / drag panning everywhere.** `BattleSession::handle_drag_pan(ui)` (app/battle.rs) is the one
+drag implementation: a press inside the lane area (y 140 .. vh-140, not while dragging the bow
+slider, paused or on the result overlay) starts a drag, moving the pointer scrolls the camera 1:1,
+releasing ends it. Both `platform.rs` (Android + web, where `ui` merges `touches()` and the mouse)
+and `main.rs` call it; keyboard panning now works on web too (Left/Right pan when the bow is not in
+MANUAL mode, otherwise they aim). The `<` `>` arrows became a real tap control: one tap scrolls 45%
+of a screen (`view_w * 0.45`), the minimap still drags, a small "swipe the lane or tap the arrows"
+hint shows for the first 14 s when the field is wider than one screen.
+
+**Checks:** `tests/rules.rs` gained `camera_pans_with_the_runtime_view_width` and
+`drag_pan_scrolls_and_clamps_the_camera` (61 tests green). `scripts/shoot_wide.sh` runs the desktop
+build under Xvfb at 2400x1080 (`INKFONT_WIN=2400x1080` overrides `window_conf`); clash, title,
+result, stage-select and shop screenshots at 20:9 were reviewed: full-bleed paper, no dark bars,
+HUD edge-anchored/centred, no clipped panels.

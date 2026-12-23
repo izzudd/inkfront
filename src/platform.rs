@@ -26,24 +26,36 @@ pub async fn run() {
     loop {
         let dt = get_frame_time().min(0.1);
         let (sw, sh) = (screen_width(), screen_height());
-        let scale = (sw / 1280.0).min(sh / 720.0);
+        // Logical viewport: 16:9 or wider grows sideways (no black bars), narrower grows down.
+        let (vw, vh) = theme::viewport_for(sw, sh);
+        theme::set_viewport(vw, vh);
+        crate::sim::set_view_w(vw);
+        let scale = (sw / vw).min(sh / vh);
         let (mx, my) = mouse_position();
         let ui = Ui {
-            mx: (mx - sw * 0.5) / scale + 640.0,
-            my: (my - sh * 0.5) / scale + 360.0,
+            mx: (mx - sw * 0.5) / scale + vw * 0.5,
+            my: (my - sh * 0.5) / scale + vh * 0.5,
             down: touches().iter().any(|t| t.phase == TouchPhase::Started || t.phase == TouchPhase::Stationary || t.phase == TouchPhase::Moved)
                 || is_mouse_button_down(MouseButton::Left),
             pressed: touches().iter().any(|t| t.phase == TouchPhase::Started) || is_mouse_button_pressed(MouseButton::Left),
             released: touches().iter().any(|t| t.phase == TouchPhase::Ended) || is_mouse_button_released(MouseButton::Left),
             time: app.time,
         };
-        handle_shortcuts(&mut app);
+        // Swipe / mouse-drag on the lane pans the battlefield camera on touch devices too.
+        if let Some(sess) = app.battle.as_mut() {
+            sess.handle_drag_pan(&ui);
+            let (_, wy) = mouse_wheel();
+            if wy.abs() > 0.01 {
+                sess.set_cam_x(sess.cam_x - wy * 52.0);
+            }
+        }
+        handle_shortcuts(&mut app, dt);
         app.update(dt, &ui);
-        clear_background(theme::DESK);
+        clear_background(theme::PAPER);
         let cam = Camera2D {
             // Positive zoom.y reproduces macroquad's y-down screen projection (see render notes).
             zoom: vec2(2.0 * scale / sw, 2.0 * scale / sh),
-            target: vec2(640.0, 360.0),
+            target: vec2(vw * 0.5, vh * 0.5),
             ..Default::default()
         };
         set_camera(&cam);
@@ -62,7 +74,7 @@ use crate::render::theme;
 
 /// Keyboard shortcuts (web build; the desktop loop in `main.rs` has its own copy).
 /// The matching hints are drawn on the HUD buttons when `theme::KEY_HINTS` is on.
-fn handle_shortcuts(app: &mut App) {
+fn handle_shortcuts(app: &mut App, dt: f32) {
     use macroquad::prelude::KeyCode;
     // 1..6 deploy the six loadout cards.
     for (i, key) in [
@@ -105,11 +117,16 @@ fn handle_shortcuts(app: &mut App) {
         delta += 2.0;
     }
     if delta != 0.0 {
-        if let Some(sess) = app.battle.as_ref() {
-            if sess.battle.bow.manual {
+        let manual = app.battle.as_ref().map_or(false, |s| s.battle.bow.manual);
+        if manual {
+            if let Some(sess) = app.battle.as_ref() {
                 let a = sess.battle.bow.angle_deg + delta;
                 app.apply(Action::AimAngle(a));
             }
+        } else if let Some(sess) = app.battle.as_mut() {
+            // Not aiming: Left/Right pan the wide battlefield.
+            let c = sess.cam_x + delta * 0.5 * 680.0 * dt;
+            sess.set_cam_x(c);
         }
     }
 }

@@ -123,3 +123,11 @@ Legend: `[ ]` todo · `[~]` in progress · `[x]` done & verified
 - [x] Golem 400 hp (x1.72 L10, T3 x1.22 = 1227), re-tuned roster after duel matrix runs
 - [x] Balance: tests green (51), matrix L1 .938 / L5 .833 / L10 .724, campaign 40/40 avg 1.22
 - [x] INKFONT_SHOT=clash|clash_late staged battle shots for visual QA
+## P12 — Wide viewport + swipe pan (1.1.1)
+- [x] Dynamic logical viewport (theme::vw/vh/viewport_for/set_viewport), PAPER clear, no dark bars
+- [x] Layout: right-anchored keep bar, centred mana bar/minimap/overlays/panels, menu_dx for fixed
+      tables, title re-centred, cards/speed/pause dynamic
+- [x] sim::view_w() widens the lane window on wide screens; set_cam_x/minimap/culling use it
+- [x] BattleSession::handle_drag_pan shared by platform.rs (Android/web/touch) and main.rs
+- [x] Arrow buttons scroll half a screen per tap; "swipe the lane" hint for the first 14 s
+- [x] tests: view width clamp + drag pan (61 green); shoot_wide.sh 2400x1080 review

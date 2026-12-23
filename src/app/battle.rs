@@ -167,8 +167,28 @@ impl BattleSession {
     }
 
     pub fn set_cam_x(&mut self, x: f32) {
-        let max_cam = (crate::sim::WORLD_W - crate::sim::VIEW_W).max(0.0);
+        let max_cam = (crate::sim::WORLD_W - crate::sim::view_w()).max(0.0);
         self.cam_x = x.clamp(0.0, max_cam);
+    }
+
+    /// One drag/swipe across the lane pans the camera (works for mouse and touch).
+    pub fn handle_drag_pan(&mut self, ui: &crate::app::ui::Ui) {
+        if self.result.is_some() || self.show_pause_menu || self.dragging_slider {
+            return;
+        }
+        let in_arena = ui.my > 140.0 && ui.my < crate::render::theme::vh() - 140.0;
+        if ui.pressed && in_arena {
+            self.dragging_cam = true;
+            self.drag_anchor_x = ui.mx;
+            self.drag_cam_start = self.cam_x;
+        }
+        if self.dragging_cam {
+            if ui.down {
+                self.set_cam_x(self.drag_cam_start - (ui.mx - self.drag_anchor_x));
+            } else {
+                self.dragging_cam = false;
+            }
+        }
     }
 
     pub fn update(&mut self, dt: f32, profile: &mut Profile, audio: &mut Audio) {

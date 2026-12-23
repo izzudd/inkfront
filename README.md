@@ -154,3 +154,5 @@ tests/                              rules, progression, balance
 - **Panning:** swipe / drag the lane, drag the minimap, tap the `<` `>` arrows (one tap = ~half a
   screen), or use Left/Right keys (they aim instead while the bow is in MANUAL mode). Desktop also
   supports A/D and the mouse wheel.
+
+![Wide screen battle (20:9)](shots/ink_wide_clash.png)
